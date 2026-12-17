@@ -69,7 +69,7 @@ void word(u8 x,u8 y,const char *s,u8 pal) {
 }
 void center(u8 y,const char *s,u8 pal) {
     u8 len=strlen(s);
-    word(len>=20?0:(20-len)/2,y,s,pal);
+    word((20-len)>>1,y,s,pal);
 }
 void number(u8 x,u8 y,u16 value,u8 digits,u8 pal) {
     while(digits){

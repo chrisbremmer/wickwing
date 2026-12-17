@@ -1,6 +1,7 @@
 #pragma bank 11
 #include "play.h"
 #include <string.h>
+#include "pictures.h"
 
 static const char * const routes[]={"SEAL","HUNT","SHOP","WELL","BOSS","CRYPT"};
 static const char * const names[]={"MOSS BELL","VESPER","THE WATCH"};
@@ -54,6 +55,7 @@ void room(void) BANKED {
     if(boss){bossbar();}
     else if(!run.depth)word(8,1,"A HIT B DASH",INK);
     else word(9,1,run.weapon==1?"NEEDLE":run.weapon==2?"TALONS":"WICK HOOK",INK);
+    if(wave) put(8,0,255,GOLD);
     if(cleared) labels();
     show();
 }
@@ -83,6 +85,38 @@ static void monster(Foe *e){
     }
 }
 static u8 oldcount;
+static const u8 flame[][2]={FLAME_A,FLAME_B,FLAME_C,FLAME_B};
+// If we are near the limit, test the additional sprite's vertical extent.
+// Reject only an actual ten-object line, including at the row seam of a boss.
+static int8_t delta[17];
+static u8 fits(u8 y,u8 need){
+    if(count+need<=(boss && f.alive?14:10))return 1;
+    memset(delta,0,17);
+    for(u8 i=0;i<count;i++){
+        int8_t d=shadow_OAM[i].y-y;
+        if(d<=-16 || d>=16)continue;
+        if(d>0)++delta[(u8)d];
+        else{
+            ++need;
+            if(d<0)--delta[16+d];
+        }
+    }
+    if(need>10)return 0;
+    for(u8 i=1;i<16;i++){
+        need+=delta[i];
+        if(need>10)return 0;
+    }
+    return 1;
+}
+static void torch(void){
+    if(!(tick&7)){
+        u8 t=(tick>>3)&3;
+        set_bkg_tiles(1,2,1,2,flame[t]);
+        set_bkg_tiles(12,2,1,2,flame[t]);
+        set_bkg_tiles(7,2,1,2,flame[t^2]);
+        set_bkg_tiles(18,2,1,2,flame[t^2]);
+    }
+}
 void render(void) BANKED {
     count=0;
     u8 p=f.heat?7:(f.inv&4)?5:0;
@@ -94,14 +128,13 @@ void render(void) BANKED {
         if(s->life) emit(s->x+4,s->y+8,72,1);
     }
     for(u8 i=0;i<3;i++) if(f.e[i].type) monster(&f.e[i]);
-    // The two rows of a guardian never intersect the same scanline.
-    u8 cap=boss&&f.alive?14:10;
-    if(f.needle.life && count<cap)emit(f.needle.x+4,f.needle.y+8,f.needle.dx?74:112,0);
-    if(f.attack && f.weapon!=1 && count+2<=cap){
+    torch();
+    if(f.needle.life && fits(f.needle.y+8,1))emit(f.needle.x+4,f.needle.y+8,f.needle.dx?74:112,0);
+    if(f.attack && f.weapon!=1 && fits(f.y+f.dy*13+8,2)){
         u8 x=f.x+f.dx*13,y=f.y+f.dy*13;
         pair(x,y,(f.weapon==2?104:64)+(f.dx?0:4),(f.dx<0?32:0)|(f.dy<0?64:0)|(f.crit?7:0));
-    }else if(f.heat && count<cap) emit(f.x+4,f.y-3,78,7);
-    if(f.dash && count<cap)emit(f.x+4-f.dx*12,f.y+8-f.dy*12,76,0);
+    }else if(f.heat && fits(f.y-3,1)) emit(f.x+4,f.y-3,78,7);
+    if(f.dash && fits(f.y+8-f.dy*12,1))emit(f.x+4-f.dx*12,f.y+8-f.dy*12,76,0);
     for(u8 i=count;i<oldcount;i++)hide_sprite(i);
     oldcount=count;
     SCX_REG=f.shake?(tick&1?1:255):0;
