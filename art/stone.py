@@ -1,0 +1,282 @@
+"""Cathedral tile atlas and room recipes."""
+import pavement
+import friezes
+
+ink='101029'
+palettes=[
+[
+[ink,'15203e','222f4d','344463'], # paths
+[ink,'192442','214355','337373'], # walls
+[ink,'29375b','288388','6bdfba'], # patina
+[ink,'203856','2c8b86','8fd79b'], # pillars
+[ink,'67334b','ed5b39','ffc646'], # fire
+[ink,'6e4a50','b7753b','ffd47e'], # brass
+],
+[
+[ink,'2a192f','43223b','63304a'],
+[ink,'32192d','5a2436','884139'],
+[ink,'622537','d25139','ffac54'],
+[ink,'451b31','b64637','ffa246'],
+[ink,'67334b','ed5b39','fff695'],
+[ink,'6e4a50','d88532','ffd47e'],
+],
+[
+[ink,'1f193e','2c2453','3d326b'],
+[ink,'281b44','422964','774c8f'],
+[ink,'342960','9160cf','59d1fc'],
+[ink,'2c2352','7652cf','6cdef2'],
+[ink,'67334b','ed5b39','ffc646'],
+[ink,'693c61','ba7562','ffd485'],
+]]
+pillar="""
+..xxxxxxxxxxxx..
+.xwwwwwwwwwwwox.
+.xwoxooooooxwox.
+.xwxxxxxxxxxxox.
+.xwxxowwwooxxox.
+.xwxxwxxxxoxxox.
+.xwxxwxxxxoxxox.
+.xwxxwxxxxoxxox.
+.xwxxooooooxxox.
+.xwxxxxxxxxxxox.
+.xwooooooooowox.
+.xoooooooooooox.
+..xoxoxxxxoxox..
+.xoxxoxxxxoxxox.
+.xoooooooooooox.
+..xxxxxxxxxxxx..
+"""
+thorn="""
+................
+...x.......x....
+..xox.....xox...
+..xwx..x..xwx...
+..xwo.xox.xwo...
+.xowo.xwo.xowo..
+.xoox.xwo.xoox..
+.xxx.xowo.xxxx..
+...x.xoox...x...
+..xox.xx...xox..
+..xwo.....xwo...
+.xowo....xowo...
+.xoox....xoox...
+.xxxx....xxxx...
+................
+................
+"""
+gate="""
+.....xowwox.....
+...xowwxxwwox...
+..xowx....xwox..
+.xowx......xwox.
+.xwx........xwx.
+xow..........wox
+xwx..........xwx
+xwx..........xwx
+xox..........xox
+xox..........xox
+xox....ww....xox
+xox...wwww...xox
+xox..wwxxww..xox
+xox...xxxx...xox
+xww..........wwx
+xoooooooooooooox
+"""
+crack="""
+ooooowoooooooooo
+xxxwoxxxxxxxxoxx
+ooo.ooooooooo.oo
+ooo..xoooowx.ooo
+xxx..xxooow.xxxo
+oooo..xxwo.ooooo
+ooooo..o..oooooo
+oooooo...ooooooo
+xxxxxx..xxxxxxxx
+ooooo..o..wooooo
+oooo.oowoo..xooo
+ooo.owoowooo.ooo
+xx.xxowxxxxxx.xx
+oo.oowoooooooo.o
+o.oooooooooooooo
+xxxxxxxxxxxxxxxx
+"""
+closed="""
+.....xowwox.....
+...xowwxxwwox...
+..xowx....xwox..
+.xowx.x..x.xwox.
+.xwx..x..x..xwx.
+xow.x.x..x.x.wox
+xwx.x.x..x.x.xwx
+xwx.x.x..x.x.xwx
+xox.x.x..x.x.xox
+xoxooooooooooxox
+xox.x.x..x.x.xox
+xox.x.x..x.x.xox
+xox.x.x..x.x.xox
+xox.x.x..x.x.xox
+xww.x.x..x.x.wwx
+xoooooooooooooox
+"""
+column="""
+wwwwwwwo
+oooxxooo
+.xoooox.
+.wxooxo.
+.wxooxo.
+.wxooxo.
+.wxooxo.
+.wxooxo.
+.wxooxo.
+.wxooxo.
+.wxooxo.
+.wxooxo.
+.wxooxo.
+.xoooox.
+wowwwwoo
+ooxxxooo
+"""
+wall="""
+oowooooo
+xxxxoxxx
+xoooxxoo
+ooooxooo
+xxxxxxxx
+oxoooooo
+ooxoooox
+xxxxxxxx
+"""
+border="""
+..owoox.
+..oxoxx.
+..oxoxx.
+..oxoxx.
+..oxoxx.
+..oxoxx.
+..oxoxx.
+.xowwox.
+"""
+bottom="""
+xxxxxxxx
+xwooooox
+oxxxxxxo
+xoxxxoox
+xoooxoox
+xoxxxxox
+xxxxxxxx
+........
+"""
+flame="""
+....o...
+....wo..
+...owo..
+..oow.oo
+.owwowwo
+.owwwwo.
+..owwo..
+..xwwx..
+xooowwox
+.xoooox.
+..xwox..
+..xwwx..
+...oo...
+...oo...
+...xx...
+........
+"""
+tile="""
+wooooooo
+oooooooo
+oooooooo
+oooooooo
+oooooooo
+oooooooo
+oooooooo
+oooooooo
+"""
+floor="""
+xwwwwwwwooooooox
+woooooooooooooox
+woooooooooooooox
+woooooooooooooox
+woooooooooooooox
+woooooooooooooox
+woooooooooooooox
+woooooooooooooox
+ooooooooooooooox
+ooooooooooooooox
+ooooooooooooooox
+ooooooooooooooox
+ooooooooooooooox
+ooooooooooooooox
+ooooooooooooooxx
+xxxxxxxxxxxxxxxx
+"""
+floor_cracked="""
+xwwwwwwwooooooox
+woooooooooooooox
+woooooooooooooxx
+wooooooooooooxox
+woooooooooxxxwox
+wooooooooxwoxoox
+woooooxxxwooxwox
+woooooowooooxwox
+oooooooooooooxox
+oooooooooooooxox
+ooooooooooooooxx
+ooooooooooooooox
+ooooooooooooooox
+ooooooooooooooox
+ooooooooooooooxx
+xxxxxxxxxxxxxxxx
+"""
+inlay="""
+xwwwwwwwooooooox
+woooooooooooooox
+wooxxxxwwxxxxoox
+woxwwoowooowoxox
+woxwoxowwoxwoxox
+woxoxoxwwxoxoxox
+woxooxowwoxooxox
+wowwwwwxxwwwwwox
+oowwwwwxxwwwwwox
+ooxooxowwoxooxox
+ooxoxoxwwxoxoxox
+ooxwoxowwoxwoxox
+ooxwwoowooowoxox
+oooxxxxwwxxxxoox
+ooooooooooooooxx
+xxxxxxxxxxxxxxxx
+"""
+
+def arena(pic, biome):
+    p=pic.place
+    reserve=pic.reserve
+    obstacles=[pillar,friezes.obelisk,friezes.crystal]
+    hazards=[thorn,friezes.coals,friezes.shards]
+    for art in [obstacles[biome],hazards[biome],gate,crack]:
+        reserve(art)
+    for n in range(3):
+        pic.n=n
+        for x in range(20):
+            for y in [2,3]:
+                p(x,y,wall,1)
+            p(x,17,bottom,1)
+        for j in range(6):
+            for i in range(9):
+                art=floor
+                if (i*19+j*7+n*5)%11==0: art=floor_cracked
+                if n==1 and i in (2,6) and j in (1,4): art=inlay
+                p(1+2*i,4+j*2,art,0)
+        for x in range(1,19): p(x,16,tile,0)
+        pavement.floor(pic,biome,n)
+        for x in (0,3,6,13,16,19): p(x,2,column,2)
+        for x in (1,7,12,18):p(x,2,flame,4)
+        for x in (4,14):p(x,2,closed,5)
+        for y in range(4,17):
+            p(0,y,border,1)
+            p(19,y,border,1,flip=True)
+        for y in (6+n,12-n):
+            p(0,y,column,2)
+            p(19,y,column,2)
+        friezes.decorate(pic,biome,n)

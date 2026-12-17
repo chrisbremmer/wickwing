@@ -1,0 +1,411 @@
+"""Run the release ROM from title to ending with PyBoy button inputs.
+
+All reads use the matching linker's symbols. No live memory writes or emulated
+checkpoints. Battery corruption tests use separate cold boots and BytesIO.
+"""
+import argparse
+import hashlib
+from binascii import crc_hqx
+from io import BytesIO
+from pathlib import Path
+
+import numpy as np
+from pyboy import PyBoy
+
+ROOT = Path(__file__).resolve().parents[1]
+ROM = ROOT / 'dist' / 'wickwing.gbc'
+TITLE, HOME, PLAY, LOOT, PAUSE, OPTIONS, DEAD, STORY, END, BOOK, GUIDE, QUIT, VAULT = range(13)
+RELIQUARY, HUNT, BAZAAR, SPRING, GUARDIAN, CRYPT = range(6)
+# SDCC uses packed, little-endian fields. Offsets into Fight in fight.h.
+ENEMY, STRIDE, BULLET, WALL, LOCK = 19, 21, 82, 132, 143
+
+
+def distance(x, y, target):
+    return max(abs(target[0] - x), abs(target[1] - y))
+
+
+def toward(x, y, gx, gy):
+    keys = set()
+    if x != gx:
+        keys.add('left' if gx < x else 'right')
+    if y != gy:
+        keys.add('up' if gy < y else 'down')
+    return keys
+
+
+class Pilot:
+    def __init__(self, rom=ROM, battery=None, verbose=False, capture=None):
+        self.addr = {}
+        for line in rom.with_suffix('.noi').read_text().splitlines():
+            fields = line.split()
+            if len(fields) == 3 and fields[0] == 'DEF' and fields[1].startswith('_'):
+                self.addr[fields[1][1:]] = int(fields[2], 16)
+        self.gb = PyBoy(BytesIO(rom.read_bytes()), window='null', sound_emulated=True,
+                        ram_file=BytesIO(battery) if battery is not None else None)
+        self.gb.set_emulation_speed(0)
+        self.mem = self.gb.memory
+        self.buttons = set()
+        self.frames = self.fight_frames = self.missed = self.overfull = 0
+        self.max_line = self.max_objects = self.max_shots = 0
+        self.verbose = verbose
+        self.capture = capture
+        self.shots = set()
+        self.bosses = set()
+        self.phases = set()
+        self.visited = set()
+        self.sounds = set()
+        self.playing = set()
+        self.activation = 0
+        self.tick((), 180)
+        assert self.state == TITLE and self.word('tick')
+        assert self.mem[0xff4d] & 0x80, 'double-speed not enabled'
+        self.snap('title')
+
+    def close(self):
+        out = BytesIO()
+        self.gb.stop(ram_file=out)
+        return out.getvalue()
+
+    def read(self, key, offset=0):
+        return self.mem[self.addr[key] + offset]
+
+    def word(self, key, offset=0):
+        return self.read(key, offset) | self.read(key, offset + 1) << 8
+
+    def data(self, key, length):
+        addr = self.addr[key]
+        return self.mem[addr:addr+length]
+
+    @property
+    def state(self):
+        return self.read('state')
+
+    @property
+    def depth(self):
+        return self.read('run', 9)
+
+    def tick(self, buttons=(), n=1):
+        buttons = set(buttons)
+        for key in self.buttons - buttons:
+            self.gb.button_release(key)
+        for key in buttons - self.buttons:
+            self.gb.button_press(key)
+        self.buttons = buttons
+        self.gb.tick(n, True, True)
+        self.frames += n
+
+    def press(self, key):
+        self.tick((), 3)
+        self.tick([key], 3)
+        self.tick((), 6)
+
+    def snap(self, name):
+        if self.capture and name not in self.shots:
+            self.capture.mkdir(exist_ok=True, parents=True)
+            self.gb.screen.image.save(self.capture / (name + '.png'))
+            self.shots.add(name)
+
+    def signal(self, frames=48):
+        samples = []
+        for _ in range(frames):
+            self.tick()
+            samples.append(self.gb.sound.ndarray.copy())
+        return np.min(np.concatenate(samples).std(axis=0))
+
+    def start(self, weapon=0, hard=False):
+        self.press('a')
+        if self.state == HOME:
+            self.snap('home')
+            for _ in range(weapon):
+                self.press('right')
+            if hard:
+                self.press('up')
+            self.press('a')
+        assert self.state == PLAY, ('start failed', self.state)
+
+    def sample_oam(self):
+        # Y overlap counts even off the left/right edges. In 8x16 mode
+        # any ten survivors must fit in a 16-pixel inclusive Y interval.
+        ys = sorted(y for y in self.mem[0xfe00:0xfea0:4] if 0 < y < 160)
+        self.max_objects = max(self.max_objects, len(ys))
+        begin = count = 0
+        for i, y in enumerate(ys):
+            while y - ys[begin] >= 16:
+                begin += 1
+            count = max(count, i - begin + 1)
+        self.max_line = max(self.max_line, count)
+        self.overfull += count > 10
+
+    def walk(self, f, gx, gy):
+        x, y = f[:2]
+        # Go around columns. Align with the nearer free edge before crossing.
+        for i in range(WALL, WALL+9, 3):
+            a, b, kind = f[i:i+3]
+            if kind != 1:
+                continue
+            if abs(y-b) < 14 and abs(x-a) == 14 and (gx-a)*(x-a) <= 0:
+                return toward(x, y, x, b + (14 if gy >= b else -14))
+            if abs(x-a) <= 14 and abs(y-b) == 14 and (gy-b)*(y-b) <= 0:
+                if abs(x-a) == 14:
+                    return toward(x, y, x, gy)
+                return toward(x, y, a + (14 if gx >= a else -14), y)
+        return toward(x, y, gx, gy)
+
+    def attack(self, f):
+        x, y, hp, maximum, weapon = f[:5]
+        enemies = [f[i:i+STRIDE] for i in range(ENEMY, BULLET, STRIDE) if f[i+2]]
+        shots = [f[i:i+5] for i in range(BULLET, BULLET+40, 10) if f[i+2]]
+        self.max_shots = max(self.max_shots, len(shots))
+        if not enemies:
+            return set()
+        foe = min(enemies, key=lambda e: distance(x, y, e))
+        gx, gy, kind = foe[:3]
+        d = distance(x, y, foe)
+        boss = kind >= 7
+        if boss:
+            self.bosses.add(kind)
+            if foe[9]:
+                self.phases.add(kind)
+                self.snap(f'phase-{kind}')
+            if foe[7] == 1:
+                self.snap(f'boss-{kind}')
+        if f[10]:
+            self.snap(f'heat-{self.read("region")}')
+        if f[11]:
+            self.snap(f'attack-{weapon}')
+        if len(enemies) == 3:
+            self.snap(f'pack-{self.read("region")}')
+        if f[16]:
+            self.sounds.add(f[16])
+        keys = self.walk(f, gx, gy)
+        threat = any(distance(x, y, s) <= 14 for s in shots)
+        for e in enemies:
+            if distance(x, y, e) > 42:
+                continue
+            if e[2] in (3, 8):
+                threat |= e[10] == 2 and e[11] <= 7
+            elif e[10] == 2 or (e[10] == 1 and e[11] <= 3):
+                threat = True
+        # Pass through a foe to charge up. Save a dodge for aimed lunges.
+        if not f[8] and not f[7] and 'b' not in self.buttons:
+            safe = foe[10] == 3 or (foe[10] == 0 and foe[11] >= 13)
+            if (threat and f[9] < 4) or (safe and not f[10] and d <= 30):
+                keys.add('b')
+                return keys
+        reach = (26, 48, 18)[weapon] + 7 * boss
+        if d <= reach:
+            keys.add('a')
+        return keys
+
+    def leave(self, f):
+        # Prefer treasure, shrines when injured, then normal encounters.
+        rating = [4, 1, 2, 5 if f[2] + 2 < f[3] else 0, 4, 5]
+        x, y = f[:2]
+        goal = 40 if rating[self.read('left')] >= rating[self.read('right')] else 120
+        if self.read('crack'):
+            goal = 80
+        keys = self.walk(f, goal, 38)
+        if abs(x - goal) <= 5 and y <= 46:
+            keys.add('up')
+            if goal == 80 and not f[8]:
+                keys.add('b')
+        return keys
+
+    def room_frame(self):
+        f = self.data('f', LOCK + 1)
+        active = not self.read('cleared') and self.read('age') >= 5 and f[15]
+        if active:
+            assert 14 <= f[0] <= 146 and 38 <= f[1] <= 130, 'escaped room'
+            assert 0 < f[2] <= f[3], 'invalid health'
+            for i in range(WALL, WALL+9, 3):
+                if f[i+2] == 1:
+                    assert distance(f[0], f[1], f[i:i+2]) > 13, 'inside column'
+            channels = self.mem[0xff26] & 15
+            self.activation |= channels
+            if channels & 2 and self.read('profile', 4):
+                self.playing.add('boss' if self.read('boss') else self.read('region'))
+        if self.depth not in self.visited and self.read('age') >= 5:
+            self.visited.add(self.depth)
+            self.snap(f'room-{self.depth:02d}')
+            if self.verbose:
+                print('room', self.depth, 'HP', f[2:4], 'foes', f[ENEMY+2:BULLET:STRIDE],
+                      'seals', hex(self.word('run', 2)), 'elapsed', self.frames, flush=True)
+        before = self.word('tick')
+        self.tick(self.leave(f) if self.read('cleared') else self.attack(f))
+        if active and self.state == PLAY and not self.read('cleared') and self.read('f', 15):
+            self.fight_frames += 1
+            self.missed += (self.word('tick') - before) % 65536 != 1
+            self.sample_oam()
+
+    def loot(self):
+        self.tick((), 6)
+        self.snap('loot')
+        offers = self.data('offers', 3)
+        # Favor one block in every room, siphon, then ignition damage.
+        priority = [5, 8, 14, 4, 6, 0, 2, 12, 10, 11, 7, 1, 3, 13, 15, 9, 16]
+        if self.read('run', 10) < 5:
+            priority.insert(2, 16)
+        choice = min(range(3), key=lambda i: priority.index(offers[i]))
+        for _ in range(choice):
+            self.press('down')
+        self.press('a')
+
+    def play(self, stop=None):
+        for _ in range(24000):
+            state = self.state
+            if state == stop:
+                return state
+            if state == PLAY:
+                self.room_frame()
+            elif state == LOOT:
+                self.loot()
+            elif state == STORY or state == VAULT:
+                self.tick((), 6)
+                self.snap(f'story-{self.depth}')
+                self.press('a')
+            elif state in (END, DEAD):
+                self.tick((), 20)
+                self.snap('ending' if state == END else 'death')
+                return state
+            else:
+                raise AssertionError(('unexpected screen', state))
+        raise AssertionError(('stalled', self.state, self.depth, self.data('f', LOCK + 1)))
+
+    def report(self):
+        print(f'seed {self.word("run")} weapon {self.read("run", 12)} hard {self.read("run", 14)} '
+              f'rooms {len(self.visited)} phases {sorted(self.phases)} '
+              f'combat {self.fight_frames} frames, missed {self.missed}, peak LY {self.read("peak")}, '
+              f'objects {self.max_objects}, scanline {self.max_line}, overflow frames {self.overfull}, '
+              f'enemy shots {self.max_shots}, HP {self.read("f", 2)}, state {self.state}', flush=True)
+
+
+def smoke(rom, verbose, capture):
+    bot = Pilot(rom, verbose=verbose, capture=capture)
+    try:
+        assert bot.signal(60) > 0.5
+        bot.start()
+        assert bot.read('f') == 80
+        bot.tick(['left'], 11)
+        assert bot.read('f') < 80
+        bot.press('start')
+        assert bot.state == PAUSE
+        bot.snap('pause')
+        before = bot.data('f', LOCK+1)
+        bot.tick(['a', 'right'], 25)
+        assert before == bot.data('f', LOCK+1), 'pause leaked'
+        bot.press('start')
+        assert bot.state == PLAY
+        assert bot.play(stop=LOOT) == LOOT
+        bot.tick((), 10)
+        bot.snap('reward')
+        assert 3 in bot.sounds and 8 in bot.sounds, 'missing ignite or critical'
+        bot.report()
+        bot.loot()
+        assert bot.depth == 1 and bot.state == PLAY
+        print('PASS title stereo, movement, pause, first fight, exit and loot', sorted(bot.sounds))
+    finally:
+        battery = bot.close()
+    return battery
+
+
+def records(rom, battery):
+    assert len(battery) == 8192
+    slots = [bytearray(battery[i:i+40]) for i in (0, 256)]
+    for record in slots:
+        assert record[:4] == b'\xa5WK\x01'
+        assert int.from_bytes(record[38:], 'little') == crc_hqx(record[1:38], 0xffff)
+    newest = max(range(2), key=lambda i: int.from_bytes(slots[i][4:6], 'little'))
+    for name in ('clean', 'bad_crc', 'bad_version', 'bad_weapon', 'interrupted', 'wrapped', 'both_bad'):
+        data = bytearray(battery)
+        start = newest * 256
+        if name == 'bad_crc':
+            data[start+23] ^= 1
+        elif name == 'bad_version':
+            data[start+3] = 2
+            data[start+38:start+40] = crc_hqx(data[start+1:start+38], 0xffff).to_bytes(2, 'little')
+        elif name == 'bad_weapon':
+            data[start+30] = 3
+            data[start+38:start+40] = crc_hqx(data[start+1:start+38], 0xffff).to_bytes(2, 'little')
+        elif name == 'wrapped':
+            for block, seq in ((start, 0), (256-start, 65535)):
+                data[block+4:block+6] = seq.to_bytes(2, 'little')
+                data[block+38:block+40] = crc_hqx(data[block+1:block+38], 0xffff).to_bytes(2, 'little')
+        elif name == 'interrupted':
+            data[start] = 0
+        elif name == 'both_bad':
+            data[15] ^= 1
+            data[256+35] ^= 1
+        restored = Pilot(rom, battery=data)
+        try:
+            if name == 'both_bad':
+                assert restored.read('run', 8) == 0
+                assert restored.read('profile', 4) == restored.read('profile', 5) == 1
+                assert restored.word('profile') == 0
+            else:
+                record = slots[newest if name in ('clean', 'wrapped') else 1 - newest]
+                assert bytes(restored.data('profile', 12)) == record[6:18]
+                assert bytes(restored.data('run', 20)) == record[18:38]
+                restored.start()
+                assert restored.depth == record[27]
+        finally:
+            restored.close()
+    print('PASS cold continue, independent CRC16, corrupted, incompatible, interrupted and blank saves')
+
+
+
+def defeat(rom, capture):
+    bot = Pilot(rom, capture=capture)
+    try:
+        bot.start()
+        original = bot.word('run')
+        for _ in range(150):
+            bot.tick((), 16)
+            if bot.state == DEAD:
+                break
+        assert bot.state == DEAD and bot.read('run', 8) == 0
+        assert bot.read('profile', 10) == 1
+        assert bot.signal() > 0.5
+        bot.snap('death')
+        bot.press('a')
+        assert bot.state == PLAY and bot.depth == 0 and bot.word('run') != original
+    finally:
+        battery = bot.close()
+    retry = Pilot(rom, battery)
+    try:
+        assert retry.read('profile', 10) == 1 and retry.read('run', 8) == 1
+        print('PASS incoming damage, defeat signal, retry and cold death count')
+    finally:
+        retry.close()
+
+
+def validate_header(rom):
+    data = rom.read_bytes()
+    assert data[0x134:0x13c] == b'WICKWING'
+    assert data[0x143] == 0xc0 and data[0x147] == 0x1b and data[0x149] == 2
+    assert len(data) == 32768 << data[0x148]
+    assert (sum(data[0x134:0x14e]) + 25) % 256 == 0
+    actual = (sum(data[:0x14e]) + sum(data[0x150:])) % 65536
+    assert actual == int.from_bytes(data[0x14e:0x150], 'big')
+    print('PASS CGB-only MBC5, battery, 8 KiB SRAM and both checksums')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--rom', type=Path, default=ROM)
+    parser.add_argument('--capture', type=Path)
+    parser.add_argument('--verbose', action='store_true')
+    parser.add_argument('--smoke', action='store_true')
+    args = parser.parse_args()
+    rom = args.rom
+    print(rom.name, hashlib.sha256(rom.read_bytes()).hexdigest())
+    validate_header(rom)
+    records(rom, smoke(rom, args.verbose, args.capture))
+    defeat(rom, args.capture)
+    if not args.smoke:
+        bot = Pilot(rom, verbose=args.verbose, capture=args.capture)
+        try:
+            bot.start()
+            assert bot.play() == END
+        finally:
+            bot.report()
+            battery = bot.close()
