@@ -6,6 +6,7 @@
 static const char * const routes[]={"SEAL","HUNT","SHOP","WELL","BOSS","CRYPT"};
 static const char * const names[]={"MOSS BELL","VESPER","THE WATCH"};
 static u8 count, health, cd, light, b_hp;
+static u8 alive_mask, gleam, spark_x, spark_y, second;
 static void square(u8 x,u8 y,u8 t,u8 p){
     put(x,y,t,p); put(x+1,y,t+1,p);
     put(x,y+1,t+2,p); put(x+1,y+1,t+3,p);
@@ -40,6 +41,7 @@ void exits(void) BANKED {
 }
 void room(void) BANKED {
     scene(region,variant);
+    alive_mask=gleam=0;second=wave;
     for(u8 i=0;i<3;i++){
         Wall *w=f.wall+i;
         if(w->type) square((w->x>>3)-1,(w->y>>3)-1,w->type==1?1:5,w->type+2);
@@ -127,7 +129,22 @@ void render(void) BANKED {
         Shot *s=f.shot+i;
         if(s->life) emit(s->x+4,s->y+8,72,1);
     }
-    for(u8 i=0;i<3;i++) if(f.e[i].type) monster(&f.e[i]);
+    u8 mask=0;
+    for(u8 i=0;i<3;i++){
+        Foe *e=f.e+i;
+        if(e->type){
+            mask|=1u<<i;
+            monster(e);
+        }else if(alive_mask&(1u<<i)){
+            spark_x=e->x;spark_y=e->y;gleam=12;
+        }
+    }
+    alive_mask=mask;
+    if(second && !wave){
+        second=0;
+        bg[8]=0;
+        set_bkg_tiles(8,0,1,1,bg+8);
+    }
     torch();
     if(f.needle.life && fits(f.needle.y+8,1))emit(f.needle.x+4,f.needle.y+8,f.needle.dx?74:112,0);
     if(f.attack && f.weapon!=1 && fits(f.y+f.dy*13+8,2)){
@@ -135,9 +152,16 @@ void render(void) BANKED {
         pair(x,y,(f.weapon==2?104:64)+(f.dx?0:4),(f.dx<0?32:0)|(f.dy<0?64:0)|(f.crit?7:0));
     }else if(f.heat && fits(f.y-3,1)) emit(f.x+4,f.y-3,78,7);
     if(f.dash && fits(f.y+8-f.dy*12,1))emit(f.x+4-f.dx*12,f.y+8-f.dy*12,76,0);
+    // A pair of cinders separates as a creature's wick goes out.
+    if(gleam){
+        u8 n=13-gleam--;
+        if(count<=8){
+            emit(spark_x+4+n,spark_y+6-n,n<5?78:76,7);
+            emit(spark_x+4-n,spark_y+8+(n>>1),76,32);
+        }
+    }
     for(u8 i=count;i<oldcount;i++)hide_sprite(i);
     oldcount=count;
-    SCX_REG=f.shake?(tick&1?1:255):0;
     if(f.hp!=health){life();set_bkg_tiles(0,0,9,1,bg);}
     if(!cleared){
         if(boss){

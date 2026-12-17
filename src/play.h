@@ -16,7 +16,6 @@ void put(u8 x,u8 y,u8 tile,u8 pal);
 void word(u8 x,u8 y,const char *s,u8 pal);
 void center(u8 y,const char *s,u8 pal);
 void number(u8 x,u8 y,u16 value,u8 digits,u8 pal);
-void blit(void);
 void show(void);
 void init_video(void);
 void render(void) BANKED;

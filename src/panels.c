@@ -132,7 +132,7 @@ static const char * const notes[5][6]={
     {"THE WICK","HOLD A TO ATTACK","DASH WITH B","CROSS FOE OR SHOT","LIT HITS ARE CRITS","LET GO TO TURN"},
     {"THE GATES","UP AT OPEN DOORS","HUNT  RARE WAX","SHOP  BUY SEALS","WELL  HEAL THREE","BOSS  WIN A HUE"},
     {"THE WATCH","BAIT THE CHARGE","FLANK THE SHIELD","SLIP PAST SHOTS","LIT HITS BREAK","A BOSS GUARD"},
-    {"THREE OATHS","ONE PER ASCENT","FLAME  BURN ALL","GHOST  DASH OFTEN","BLOOD  HIT HARD","AT HALF HP OR LESS"},
+    {"THREE OATHS","ONE PER ASCENT","FLAME  CRIT BLAST","GHOST  DASH OFTEN","BLOOD  HIT HARD","AT HALF HP OR LESS"},
     {"OLD GLASS","THE WATCH SEALED","THE FIRST LIGHT","TO SAVE OUR WINGS","THREE OLD CRACKS","HIDE HIS REASONS"}
 };
 static void guide(void){
@@ -171,7 +171,7 @@ static void story(void){
         center(8,"SWEAR ONE OATH",INK);
         word(4,10,"<",GOLD);center(10,oath[cursor+1],GOLD);word(15,10,">",GOLD);
         if(!cursor){center(12,"CRITICAL HITS",INK);center(13,"+2 TO ALL FOES",INK);}
-        else if(cursor==1){center(12,"MORE DASH RANGE",INK);center(13,"-1 UNLIT DAMAGE",INK);}
+        else if(cursor==1){center(12,"FAST LONG DASH",INK);center(13,"-1 UNLIT DAMAGE",INK);}
         else {center(12,"HURT TO IGNITE",INK);center(13,"+3 AT HALF HP",INK);}
         center(15,"A  BIND FOR RUN",GOLD);
         return;

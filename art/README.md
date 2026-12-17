@@ -24,7 +24,7 @@ Map 1 of the title illustration carries the three panoramic strips in columns 2 
 
 In the same interlude map, rows 11 through 13 hold five portraits. Each is four columns wide. Mina, Vesper, the Watch, the reflected butterfly and the glass key appear in that order. A small gold moth for the guide and sound menu occupies columns 0 through 2 of rows 14 and 15.
 
-Map 2 shares these coordinates. It replaces the sunrise in rows 6 through 8 with the lantern left for the Watch. The full bank of title and interlude art uses 400 of 416 scenery patterns. Each arena uses 159.
+Map 2 shares these coordinates. It replaces the sunrise in rows 6 through 8 with the lantern left for the Watch. The full bank of title and interlude art uses 400 of 416 scenery patterns. Each arena uses 159. Keep arenas below 161 patterns so they fit in VRAM bank zero. The only pattern from that bank referenced by the interlude maps is blank tile zero. The other patterns are loaded in VRAM bank one with the title and can remain resident throughout the entire run.
 
 ## Ambient animation
 
@@ -32,4 +32,4 @@ The first title map reserves four replacement tiles for the blink. Write the fou
 
 ## ROM checks
 
-After the build, run `python3 art/check.py` in the PyBoy environment. It checks native frame changes during the title and first encounter and writes evidence to `build/motion/`. The weapon checks use the synthetic high-load batteries from the pilot. A transient PyBoy breakpoint at the start of the next sound tick lets the test read the previous simulation alongside its completed shadow OAM. Sampling at an arbitrary frame boundary can mix two ticks. The check reports when a weapon animation had no corresponding object and fails if there was room even by a conservative line budget. A crowded line can legitimately suppress an effect. Timing and end-to-end tests belong in the uninstrumented pilot.
+After the build, run `python3 art/check.py` in the PyBoy environment. It checks the title blink, torch poses and open gates against both hardware tile maps and writes evidence to `build/motion/`. The weapon checks use the synthetic high-load batteries from the pilot. A transient PyBoy breakpoint at the start of the next sound tick lets the test read the previous simulation alongside its completed shadow OAM. Sampling at an arbitrary frame boundary can mix two ticks. The check reports when a weapon animation had no corresponding object and fails if there was room even by a conservative line budget. A crowded line can legitimately suppress an effect. Timing and end-to-end tests belong in the uninstrumented pilot.

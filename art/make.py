@@ -136,7 +136,14 @@ const Picture pic{i}={{
 }};
 """)
         print(f"Picture {i}: {len(pic.tiles)}/416")
+        # Double-buffered transitions reuse the title extension as a
+        # permanent menu atlas. Arenas replace only nonblank bank-zero tiles.
+        assert pic.tiles[0] == bytes(16)
+        if i==3:
+            for v in (1,2):
+                assert all((a&8) or t==0 for a,t in zip(pic.attr[v],pic.map[v]))
         if i<3:
+            assert len(pic.tiles)<=160
             for v in range(3):
                 for x in (1,7,12,18):
                     for y in (2,3):

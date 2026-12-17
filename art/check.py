@@ -9,9 +9,15 @@ from pilot import Pilot, ROM, fixture, PLAY, HUNT, GUARDIAN, BULLET
 WEAPONS = ((64, 66, 68, 70), (74, 112), (104, 106, 108, 110))
 
 
-def ambient():
-    p = Pilot(ROM, capture=ROM.parent.parent / 'build' / 'motion')
+def ambient(toggle):
+    evidence = ROM.parent.parent / 'build' / 'motion'
+    p = Pilot(ROM, capture=evidence / 'alternate' if toggle else evidence)
     try:
+        if toggle:
+            # Journal, cursor movement and back cause three background swaps.
+            for key in ('b', 'down', 'b'):
+                p.press(key)
+        base = 0x9c00 if p.mem[0xff40] & 8 else 0x9800
         eye_frames = Counter()
         for _ in range(256):
             p.tick()
@@ -27,7 +33,20 @@ def ambient():
             torch_frames.add(crop)
             p.snap(f'torch-{len(torch_frames)}')
         assert len(torch_frames) >= 3, 'missing torch poses'
-        print('PASS title blink and animated torch in compiled framebuffer')
+        for _ in range(400):
+            if p.read('cleared'):
+                break
+            p.room_frame()
+        assert p.read('cleared'), 'first fight did not clear'
+        for i in range(12):
+            p.snap(f'doors-{i:02}')
+            p.tick()
+        assert base == (0x9c00 if p.mem[0xff40] & 8 else 0x9800)
+        for x in (4, 14):
+            gate = [p.mem[base + y*32 + x + j] for y in (2, 3) for j in (0, 1)]
+            assert gate == [9, 10, 11, 12], 'gate graphic missing on displayed map'
+        print(f'PASS {base:#06x} blink, torch and open gates')
+        return base
     finally:
         p.close()
 
@@ -83,4 +102,5 @@ def attacks():
 
 if __name__ == '__main__':
     attacks()
-    ambient()
+    bases = {ambient(False), ambient(True)}
+    assert bases == {0x9800, 0x9c00}
