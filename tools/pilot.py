@@ -17,7 +17,8 @@ ROM = ROOT / 'dist' / 'wickwing.gbc'
 TITLE, HOME, PLAY, LOOT, PAUSE, OPTIONS, DEAD, STORY, END, BOOK, GUIDE, QUIT, VAULT = range(13)
 RELIQUARY, HUNT, BAZAAR, SPRING, GUARDIAN, CRYPT = range(6)
 # SDCC uses packed, little-endian fields. Offsets into Fight in fight.h.
-ENEMY, STRIDE, BULLET, WALL, LOCK = 19, 21, 82, 132, 143
+ENEMY, STRIDE, BULLET, WALL, DIFFICULTY = 19, 21, 82, 132, 141
+LOCK = DIFFICULTY + 2
 
 
 def distance(x, y, target):
@@ -56,6 +57,7 @@ class Pilot:
         self.visited = set()
         self.sounds = set()
         self.seek_secret = False
+        self.prefer_first = False
         self.vaults = set()
         self.routes = set()
         self.playing = set()
@@ -124,6 +126,7 @@ class Pilot:
                 self.press('right')
             if hard:
                 self.press('up')
+            self.snap(f'weapon-{weapon}-ready')
             self.press('a')
         assert self.state == PLAY, ('start failed', self.state)
 
@@ -181,7 +184,7 @@ class Pilot:
             self.bosses.add(kind)
             if foe[9]:
                 self.phases.add(kind)
-                if not foe[8] and not f[14] and d > 27 and shots:
+                if not foe[8] and not f[14] and d > 22 and (shots or kind == 8):
                     self.snap(f'phase-{kind}')
             if foe[7] == 1 and not foe[8] and d > 26:
                 self.snap(f'boss-{kind}')
@@ -229,10 +232,17 @@ class Pilot:
 
     def room_frame(self):
         f = self.data('f', LOCK + 1)
+        # The LCD can finish drawing while the lethal hit is being
+        # committed. Verify the transition before sampling another tick.
+        if not f[2] and self.read('age') >= 5:
+            self.tick((), 2)
+            assert self.state == DEAD
+            return
         active = not self.read('cleared') and self.read('age') >= 5 and f[15]
         if active:
             assert 14 <= f[0] <= 146 and 38 <= f[1] <= 130, 'escaped room'
             assert 0 < f[2] <= f[3], 'invalid health'
+            assert (f[DIFFICULTY] >> 4) & 3 == self.read('run', 19), 'oath lost in combat'
             for i in range(WALL, WALL+9, 3):
                 if f[i+2] == 1:
                     assert distance(f[0], f[1], f[i:i+2]) > 13, 'inside column'
@@ -255,6 +265,12 @@ class Pilot:
             self.sample_oam()
 
     def loot(self):
+        if self.prefer_first:
+            self.tick((), 3)
+            if self.read('cost') > self.read('run', 13):
+                self.press('up')
+            self.press('a')
+            return
         self.tick((), 6)
         self.snap('loot')
         offers = self.data('offers', 3)
@@ -282,12 +298,22 @@ class Pilot:
                 self.loot()
             elif state == STORY or state == VAULT:
                 self.tick((), 6)
+                oath = state == STORY and self.depth == 4
+                if oath:
+                    # Hook takes Flame, Needle takes Ghost, Talons take Blood.
+                    choice = self.read('run', 12)
+                    for _ in range(choice):
+                        self.press('down')
+                    assert self.read('cursor') == choice
+                    self.snap(f'oath-{choice+1}')
                 if state == VAULT:
                     self.vaults.add(self.depth)
                     self.snap('vault')
                 else:
                     self.snap(f'story-{self.depth}')
                 self.press('a')
+                if oath:
+                    assert self.read('run', 19) == choice + 1, 'oath missing on next floor'
             elif state in (END, DEAD):
                 self.tick((), 20)
                 self.snap('ending' if state == END else 'death')
@@ -298,7 +324,7 @@ class Pilot:
 
     def report(self):
         print(f'seed {self.word("run")} weapon {self.read("run", 12)} hard {self.read("run", 14)} '
-              f'rooms {len(self.visited)} phases {sorted(self.phases)} vaults {sorted(self.vaults)} '
+              f'oath {self.read("run", 19)} rooms {len(self.visited)} phases {sorted(self.phases)} vaults {sorted(self.vaults)} '
               f'combat {self.fight_frames} frames, missed {self.missed}, peak LY {self.read("peak")}, '
               f'objects {self.max_objects}, scanline {self.max_line}, overflow frames {self.overfull}, '
               f'enemy shots {self.max_shots}, HP {self.read("f", 2)}, state {self.state}', flush=True)
@@ -347,7 +373,7 @@ def records(rom, battery):
         assert record[:4] == b'\xa5WK\x01'
         assert int.from_bytes(record[38:], 'little') == crc_hqx(record[1:38], 0xffff)
     newest = max(range(2), key=lambda i: int.from_bytes(slots[i][4:6], 'little'))
-    for name in ('clean', 'bad_crc', 'bad_version', 'bad_weapon', 'interrupted', 'wrapped', 'both_bad'):
+    for name in ('clean', 'bad_crc', 'bad_version', 'bad_weapon', 'bad_oath', 'interrupted', 'wrapped', 'both_bad'):
         data = bytearray(battery)
         start = newest * 256
         if name == 'bad_crc':
@@ -355,8 +381,11 @@ def records(rom, battery):
         elif name == 'bad_version':
             data[start+3] = 2
             data[start+38:start+40] = crc_hqx(data[start+1:start+38], 0xffff).to_bytes(2, 'little')
-        elif name == 'bad_weapon':
-            data[start+30] = 3
+        elif name in ('bad_weapon', 'bad_oath'):
+            if name == 'bad_weapon':
+                data[start+30] = 3
+            else:
+                data[start+37] = 4
             data[start+38:start+40] = crc_hqx(data[start+1:start+38], 0xffff).to_bytes(2, 'little')
         elif name == 'wrapped':
             for block, seq in ((start, 0), (256-start, 65535)):
@@ -420,10 +449,10 @@ def controls(rom, capture):
         assert bot.read('cursor') == 1
         bot.press('a')
         assert bot.state == GUIDE and bot.read('cursor') == 0
-        for page in range(4):
+        for page in range(5):
             bot.snap(f'guide-{page}')
             bot.press('a')
-            assert bot.read('cursor') == ((page + 1) & 3), 'A should turn to next page'
+            assert bot.read('cursor') == ((page + 1) % 5), 'A should turn to next page'
         bot.press('b')
         assert bot.state == TITLE
         bot.press('select')
@@ -431,7 +460,10 @@ def controls(rom, capture):
         bot.snap('options')
         bot.press('a')
         assert not bot.read('profile', 4) and bot.read('profile', 5)
-        bot.press('down')
+        bot.tick((), 30)
+        assert bot.signal(20) == 0, 'music failed to mute'
+        bot.tick(['down'], 2)
+        assert bot.signal(12) > 0.3, 'muting music also muted effects'
         bot.press('a')
         assert not bot.read('profile', 5)
         bot.press('b')
@@ -459,6 +491,7 @@ def controls(rom, capture):
         bot.press('select')
         assert bot.state == OPTIONS
         bot.press('a')
+        assert bot.signal(60) > 0.5, 'music should play without effects'
         bot.press('down')
         bot.press('a')
         bot.press('b')
@@ -482,14 +515,17 @@ def controls(rom, capture):
         bot.close()
 
 
-def campaign(rom, verbose, capture, battery, weapon, hard, secret, wait):
+def campaign(rom, verbose, capture, battery, weapon, hard, secret, wait, previous):
     bot = Pilot(rom, battery, verbose, capture)
     try:
         if wait:
             bot.tick((), wait)
         bot.seek_secret = secret
         wins = bot.read('profile', 6)
+        if battery:
+            assert bot.read('run', 19) == previous, 'previous oath did not persist'
         bot.start(weapon, hard)
+        assert bot.read('run', 19) == 0, 'oath carried to a new run'
         assert bot.read('run', 12) == weapon and bot.read('run', 14) == hard
         result = bot.play()
         assert result == END
@@ -499,6 +535,7 @@ def campaign(rom, verbose, capture, battery, weapon, hard, secret, wait):
         assert bot.read('profile', 7) == 7 and bot.read('profile', 11) == 2
         assert bot.read('profile', 9) & (2 if secret else 1)
         assert bot.read('run', 16) == (3 if secret else 0)
+        assert bot.read('run', 19) == weapon + 1
         assert bot.visited == set(range(15))
         assert bot.bosses == bot.phases == {7, 8, 9}
         assert bot.playing == {0, 1, 2, 'boss'} and bot.activation == 15
@@ -519,18 +556,21 @@ def campaign(rom, verbose, capture, battery, weapon, hard, secret, wait):
 def campaigns(rom, verbose, capture):
     battery = None
     runs = ((0, False, True, 0), (1, False, False, 0), (2, True, True, 0))
+    previous = 0
     for weapon, hard, secret, wait in runs:
         folder = capture if not weapon or not capture else capture / f'weapon-{weapon}'
-        battery = campaign(rom, verbose, folder, battery, weapon, hard, secret, wait)
+        battery = campaign(rom, verbose, folder, battery, weapon, hard, secret, wait, previous)
+        previous = weapon + 1
     bot = Pilot(rom, battery)
     try:
         assert bot.read('profile', 6) == len(runs) and not bot.read('run', 8)
         assert bot.read('profile', 8) == 7 and bot.read('profile', 9) == 3
+        assert bot.read('run', 19) == 3
         previous_seed = bot.word('run')
         bot.press('a')
         bot.press('select')
         assert bot.state == PLAY and bot.word('run') == previous_seed
-        print('PASS three victories, all weapons, both endings, replay seed and cold unlocks')
+        print('PASS three victories, all weapons and oaths, both endings, replay seed and cold unlocks')
     finally:
         bot.close()
 
@@ -540,10 +580,12 @@ def fixture(seed, depth, weapon, route, seals, music=1, sound=1):
     record = bytearray(40)
     record[:6] = b'\xa5WK\x01\x01\x00'
     record[6:8] = seals.to_bytes(2, 'little')
-    record[10:18] = bytes([music, sound, 1, 7, 0, 1, 0, 7])
+    record[10:18] = bytes([music, sound, 1, 7, 0, 1, 0, 2])
     record[18:20] = record[22:24] = seed.to_bytes(2, 'little')
     record[20:22] = seals.to_bytes(2, 'little')
     record[26:] = bytes([1, depth, 10, 10, weapon, 20, 1, route, 0, 0, 1, 0, 0, 0])
+    if depth > 4:
+        record[37] = weapon + 1
     record[38:] = crc_hqx(record[1:38], 0xffff).to_bytes(2, 'little')
     return record.ljust(8192, b'\x00')
 
@@ -610,6 +652,36 @@ def stress(rom, verbose, capture):
     assert not missed and not overfull
 
 
+def pairs(rom, n):
+    # The same pickup policy and title wait for each pair. This is a
+    # controller comparison, not a prediction of human win rates.
+    class Chase(Pilot):
+        def attack(self, f):
+            buttons = super().attack(f)
+            buttons.discard('b')
+            buttons.add('a')
+            return buttons
+
+    for first in (False, True):
+        wins = [0, 0]
+        for index in range(n):
+            seeds = []
+            for mode, driver in enumerate((Pilot, Chase)):
+                bot = driver(rom)
+                try:
+                    bot.tick((), 1 + 11 * index)
+                    bot.start()
+                    bot.prefer_first = first
+                    seeds.append(bot.word('run'))
+                    wins[mode] += bot.play() == END
+                    assert not bot.overfull and not bot.missed
+                finally:
+                    bot.close()
+            assert seeds[0] == seeds[1]
+        policy = 'first offer' if first else 'defensive picks'
+        print(f'{policy}, {n} matched seeds, dash pilot {wins[0]} wins, chase pilot {wins[1]} wins')
+
+
 def compare(rom, web_rom):
     """A Web build has separate symbols and a different cartridge header.
     Use only controller inputs, observed frames and the first battery record.
@@ -666,6 +738,8 @@ if __name__ == '__main__':
     parser.add_argument('--smoke', action='store_true')
     parser.add_argument('--stress', action='store_true')
     parser.add_argument('--compare', type=Path, metavar='WEB_ROM')
+    parser.add_argument('--pairs', type=int, default=0, metavar='N',
+                        help='test N start delays with 2 control policies and 2 loot policies')
     args = parser.parse_args()
     rom = args.rom
     print(rom.name, hashlib.sha256(rom.read_bytes()).hexdigest())
@@ -680,3 +754,5 @@ if __name__ == '__main__':
         controls(rom, args.capture)
         merchant(rom, args.capture / 'fixture' if args.capture else None)
         campaigns(rom, args.verbose, args.capture)
+    if args.pairs > 0:
+        pairs(rom, args.pairs)

@@ -42,6 +42,9 @@ static u8 valid(void) {
     if (image[0] != VALID || image[1] != 'W' || image[2] != 'K' ||
         image[3] != VERSION || get16(CRC_OFFSET) != checksum()) return 0;
     if (image[10] > 1 || image[11] > 1 || image[26] > 1) return 0;
+    // Offset 37 was reserved in older saves. Zero remains a valid
+    // no-oath run, and 1..3 refer to Flame, Ghost and Blood.
+    if (image[37] > 3) return 0;
     if (image[26] && (image[27] > 14 || !image[28] ||
         image[28] > image[29] || image[29] > 18 || image[30] > 2 ||
         image[32] > 1 || image[33] > 5)) return 0;

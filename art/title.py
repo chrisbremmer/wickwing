@@ -1,11 +1,12 @@
 """The last lantern. Lettering and mirrored stained-glass wings on a native grid."""
 import vistas
+import faces
 
 ink='101029'
 pal=[
     [ink,'26214a','3e3769','7674a0'],
     [ink,'56253e','c24f46','ffa45d'],
-    [ink,'1e244b','3f5894','4bc6b7'],
+    [ink,'1e244b','3f5894','5af6d9'],
     [ink,'a23f29','ff9a30','fff5a4'],
     [ink,'803242','eb772b','fff6ba'],
     [ink,'3e317a','8564de','dbc4ff'],
@@ -338,3 +339,5 @@ def title(pic):
             s='\n'.join(''.join(r[x*8:x*8+8]) for r in bitmap[y*8:y*8+8])
             pic.place(x,y,s,p)
     vistas.install(pic)
+    faces.install(pic)
+    vistas.secret(pic)

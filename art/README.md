@@ -22,6 +22,14 @@ Banks 7 through 10 each contain one Picture, in order Jade, Kiln, Glass and the 
 
 Map 1 of the title illustration carries the three panoramic strips in columns 2 through 17. The Roost occupies rows 0 through 2, the snuffed lantern rows 3 through 5, and first light rows 6 through 8. Render the unlocked Roost towers with palettes 2, 1 and 5 for Jade, Kiln and Glass. Mask a locked tower attribute with 8 to leave its tile bank intact while changing its palette to 0. The three weapon emblems occupy columns 0 through 5 of rows 9 and 10. Preserve both the map and attribute planes when moving any of these strips to the menu.
 
+In the same interlude map, rows 11 through 13 hold five portraits. Each is four columns wide. Mina, Vesper, the Watch, the reflected butterfly and the glass key appear in that order. A small gold moth for the guide and sound menu occupies columns 0 through 2 of rows 14 and 15.
+
+Map 2 shares these coordinates. It replaces the sunrise in rows 6 through 8 with the lantern left for the Watch. The full bank of title and interlude art uses 400 of 416 scenery patterns. Each arena uses 159.
+
 ## Ambient animation
 
 The first title map reserves four replacement tiles for the blink. Write the four entries of `EYES_SHUT` or `EYES_OPEN` at column 9, row 3 as a 2 × 2 patch. Every nave reserves six patterns for three torch poses. Cycle `FLAME_A`, `FLAME_B`, `FLAME_C`, `FLAME_B` at columns 1, 7, 12 and 18, row 2, as 1 × 2 patches. The generator checks the bank bit and palette of every affected cell. The bitmap swaps leave the attributes untouched.
+
+## ROM checks
+
+After the build, run `python3 art/check.py` in the PyBoy environment. It checks native frame changes during the title and first encounter and writes evidence to `build/motion/`. The weapon checks use the synthetic high-load batteries from the pilot. A transient PyBoy breakpoint at the start of the next sound tick lets the test read the previous simulation alongside its completed shadow OAM. Sampling at an arbitrary frame boundary can mix two ticks. The check reports when a weapon animation had no corresponding object and fails if there was room even by a conservative line budget. A crowded line can legitimately suppress an effect. Timing and end-to-end tests belong in the uninstrumented pilot.

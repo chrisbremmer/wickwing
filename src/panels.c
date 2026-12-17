@@ -17,8 +17,21 @@ static void frame(void){
     put(9,0,254,GOLD);put(10,0,254,GOLD);
 }
 static u8 tiles[52],pals[52];
-static void vista(u8 n){
+static void portrait(u8 id){
     scene(3,1);
+    u16 src=220+(id<<2);
+    u8 w=4,h=3;
+    if(id==5){src=280;w=3;h=2;}
+    for(u8 i=0;i<h;i++){
+        memcpy(tiles+i*w,bg+src,w);
+        memcpy(pals+i*w,attr+src,w);
+        src+=20;
+    }
+    frame();
+    for(u8 i=0;i<h;i++)for(u8 j=0;j<w;j++)put(8+j,1+i,tiles[i*w+j],pals[i*w+j]);
+}
+static void vista(u8 n){
+    scene(3,n==2 && run.keys==3?2:1);
     u8 off=n*60+2;
     for(u8 j=0;j<3;j++,off+=20){
         memcpy(tiles+(j<<4),bg+off,16);
@@ -59,9 +72,12 @@ static const char *link(u16 set){
     if((set&0x408)==0x408)return "FROST BURST";
     return 0;
 }
+static const char * const oath[]={"","FLAME","GHOST","BLOOD"};
 static void catalogue(void){
     u16 set=state==BOOK?profile.seen:run.relics;
-    center(2,state==BOOK?"THE SEAL BOOK":arms[run.weapon],GOLD);
+    if(state==PAUSE && run.visited){
+        word(2,2,arms[run.weapon],INK);word(13,2,oath[run.visited],GOLD);
+    }else center(2,state==BOOK?"THE SEAL BOOK":arms[run.weapon],GOLD);
     for(u8 i=0;i<16;i++){
         u8 x=2+((i&7)<<1),y=4+((i>>3)<<1);
         if(i==cursor)put(x-1,y,247,GOLD);
@@ -105,21 +121,23 @@ static void offer(void){
     center(16,run.rerolls?"B  FREE REDRAW":"B  REDRAW 3",INK);
 }
 static void sound_menu(void){
-    center(2,"SOUND",GOLD);
+    center(4,"SOUND",GOLD);
     word(5,6,"MUSIC",INK);word(5,9,"EFFECTS",INK);
     word(14,6,profile.music?"ON":"OFF",GOLD);
     word(14,9,profile.sound?"ON":"OFF",GOLD);
     put(3,cursor?9:6,247,GOLD);
     center(13,"A  TOGGLE",INK);center(15,"B  SAVE AND BACK",GOLD);
 }
-static const char * const notes[4][6]={
-    {"THE WICK","HOLD A TO ATTACK","DASH WITH B","CROSS FOE OR SHOT","NEXT HIT IS LIT","STEER EACH SWING"},
+static const char * const notes[5][6]={
+    {"THE WICK","HOLD A TO ATTACK","DASH WITH B","CROSS FOE OR SHOT","LIT HITS ARE CRITS","LET GO TO TURN"},
     {"THE GATES","UP AT OPEN DOORS","HUNT  RARE WAX","SHOP  BUY SEALS","WELL  HEAL THREE","BOSS  WIN A HUE"},
-    {"THE WATCH","BAIT THE CHARGE","FLANK THE SHIELD","SLIP PAST SHOTS","LIT HITS PIERCE","THE WARDEN GUARD"},
+    {"THE WATCH","BAIT THE CHARGE","FLANK THE SHIELD","SLIP PAST SHOTS","LIT HITS BREAK","A BOSS GUARD"},
+    {"THREE OATHS","ONE PER ASCENT","FLAME  BURN ALL","GHOST  DASH OFTEN","BLOOD  HIT HARD","AT HALF HP OR LESS"},
     {"OLD GLASS","THE WATCH SEALED","THE FIRST LIGHT","TO SAVE OUR WINGS","THREE OLD CRACKS","HIDE HIS REASONS"}
 };
 static void guide(void){
-    for(u8 i=0;i<6;i++)center(2+(i<<1),notes[cursor][i],i?INK:GOLD);
+    center(3,notes[cursor][0],GOLD);
+    for(u8 i=1;i<6;i++)center(4+i+(i>>1),notes[cursor][i],INK);
     center(14,"A NEXT  B BACK",GOLD);
     if(last==PAUSE)center(16,"SELECT ABANDON",INK);
 }
@@ -139,23 +157,31 @@ static void results(void){
     word(3,10,"SCORE",INK);number(10,10,run.score,5,GOLD);
     word(3,11,"SEED",INK);number(10,11,run.seed,5,GOLD);
     if(lost){center(14,"A  RETRY",GOLD);center(16,"B  ROOST",INK);}
-    else {center(13,run.hard?"ECLIPSE BROKEN":"ECLIPSE OPEN",INK);center(15,"A  TITLE",GOLD);}
+    else {center(13,run.hard?"ECLIPSE BROKEN":"ECLIPSE AWAITS",INK);center(15,"A  TITLE",GOLD);}
 }
 static void story(void){
     if(!boss){
-        center(3,"STILL WELL",GOLD);center(6,"YOUR REFLECTION",INK);
-        center(8,"IS A BUTTERFLY.",INK);center(12,"+3 HP",GOLD);
+        center(5,"STILL WELL",GOLD);
+        center(7,"YOUR REFLECTION",INK);
+        center(9,region==0?"IS A BUTTERFLY.":region==1?"SMELLS OF SMOKE.":"WAVES GOODBYE.",INK);
+        center(12,"+3 HP",GOLD);
     }else if(region==0){
-        center(3,"JADE RETURNS",GOLD);center(6,"MINA LAUGHS.",INK);
-        center(8,"MY EYES WERE",INK);center(9,"GREEN ALL ALONG.",INK);
-        center(12,"NEEDLE AT ROOST",GOLD);
+        center(5,"JADE RETURNS",GOLD);
+        center(6,"NEEDLE AT ROOST",INK);
+        center(8,"SWEAR ONE OATH",INK);
+        word(4,10,"<",GOLD);center(10,oath[cursor+1],GOLD);word(15,10,">",GOLD);
+        if(!cursor){center(12,"CRITICAL HITS",INK);center(13,"+2 TO ALL FOES",INK);}
+        else if(cursor==1){center(12,"MORE DASH RANGE",INK);center(13,"-1 UNLIT DAMAGE",INK);}
+        else {center(12,"HURT TO IGNITE",INK);center(13,"+3 AT HALF HP",INK);}
+        center(15,"A  BIND FOR RUN",GOLD);
+        return;
     }else if(region==1){
-        center(3,"EMBER RETURNS",GOLD);center(6,"VESPER WHISPERS",INK);
-        center(8,"WE USED TO FLY",INK);center(9,"INTO THE SUN.",INK);
+        center(5,"EMBER RETURNS",GOLD);center(7,"VESPER WHISPERS",INK);
+        center(9,"WE USED TO FLY",INK);center(10,"INTO THE SUN.",INK);
         center(12,"TALONS AT ROOST",GOLD);
     }else{
-        center(3,"VIOLET RETURNS",GOLD);center(6,"THE WATCH KNEELS.",INK);
-        center(8,"I STOLE THE DAY",INK);center(9,"TO KEEP YOU SAFE.",INK);
+        center(5,"VIOLET RETURNS",GOLD);center(7,"THE WATCH KNEELS.",INK);
+        center(9,"I STOLE THE DAY",INK);center(10,"TO KEEP YOU SAFE.",INK);
         center(12,run.keys==3?"TAKE HIM HOME":"OPEN THE SKY",GOLD);
     }
     center(15,"A  ONWARD",INK);
@@ -170,7 +196,10 @@ void draw_panel(void) BANKED {
     if(state==HOME)roost();
     else if(state==DEAD || state==END)results();
     else{
-        frame();
+        if(state==STORY)portrait(boss?region:3);
+        else if(state==VAULT)portrait(4);
+        else if(state==OPTIONS || state==GUIDE)portrait(5);
+        else frame();
         switch(state){
         case LOOT:offer();break;
         case BOOK:case PAUSE:catalogue();break;
@@ -181,11 +210,11 @@ void draw_panel(void) BANKED {
             center(5,"ABANDON THIS RUN?",GOLD);center(9,"A  END RUN",INK);
             center(12,"B  KEEP PLAYING",GOLD);break;
         case VAULT:
-            center(2,"A MEMORY",GOLD);
-            center(4,region==0?"A SINGED WING":region==1?"A CHILD'S VEIL":"A FATHER'S KEY",INK);
-            center(6,"GLASS KEPT",GOLD);number(10,7,run.keys,1,GOLD);
+            center(5,"A MEMORY",GOLD);
+            center(6,region==0?"A SINGED WING":region==1?"A CHILD'S VEIL":"A FATHER'S KEY",INK);
+            word(4,8,"GLASS",GOLD);number(11,8,run.keys,1,GOLD);word(12,8,"/3",GOLD);
             if(run.hp>2){
-                center(9,names[offers[0]],GOLD);center(10,desc[offers[0]],INK);
+                center(10,names[offers[0]],GOLD);center(11,desc[offers[0]],INK);
                 center(13,"A  PAY TWO HP",GOLD);center(15,"B  LEAVE IT",INK);
             }else center(14,"A  CONTINUE",GOLD);
             break;

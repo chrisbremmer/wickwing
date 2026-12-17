@@ -1,3 +1,3 @@
-# Campaign checkpoint
+# M6 · The two dawns
 
-The release candidate passed three 15-room controller journeys across all arms, Daybreak and Eclipse, including alternate epilogues. 21 crowded fixtures, no missed ticks or overfull scanlines. Crops under build/m5. Run make contracts, then tools/pilot.py --stress. Art and UX pass next. Keep physical validation separate.
+Three full campaigns won with all three oaths. Confirmed the two epilogues from compiled images. Stress and campaign tests measured 17,349 active frames without a missed step. Visual review caught a white flash on LCD-off transitions. Next gate is to stage maps with the display on, then rerun content, browser and release checks. Physical testing is pending.

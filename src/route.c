@@ -82,7 +82,7 @@ void layout(void) BANKED {
     }
     if(count>=2 && f.e[0].type==f.e[1].type)f.e[1].type=1+(f.e[0].type%(2+region*2));
     f.hp=run.hp;f.maxhp=run.maxhp;f.weapon=run.weapon;f.relics=run.relics;
-    fight_start(random_state,(region<<2)+(run.hard<<1)+(run.route==HUNT));
+    fight_start(random_state,(run.visited<<4)+(region<<2)+(run.hard<<1)+(run.route==HUNT));
 }
 
 // Reinforcements come from the far side, out of contact range.

@@ -143,6 +143,51 @@ static void relics(void) {
     assert(e->hp==e->maxhp-6);
 }
 
+static void oaths(void) {
+    Foe *e=&f.e[0];
+    setup(1,0,RELIC(R_OIL)|RELIC(R_ASH));
+    add(1,2,32,48);
+    fight_start(1,0x10);
+    TICK(J_A);
+    assert(e->hp==e->maxhp-11 && e->burn);
+    assert(f.e[1].hp==f.e[1].maxhp-2 && !f.e[1].burn);
+    f.relics |= RELIC(R_CHOIR);
+    fight_start(1,0x10);
+    TICK(J_A);
+    assert(e->hp==e->maxhp-11 && f.e[1].hp==f.e[1].maxhp-6 && f.e[1].burn);
+    setup(7,0,0);
+    fight_start(1,0x20);
+    TICK(J_A);
+    assert(e->hp==e->maxhp-2);
+    fight_start(1,0x20);
+    fight_tick(J_UP|J_A|J_B,J_A|J_B);
+    assert(f.dash==9 && f.cd==27 && f.inv==11);
+    ticks(9,0);
+    assert(f.y==80 && !f.dash && f.crit && e->hp==e->maxhp-9);
+    f.relics=RELIC(R_GALE);
+    fight_start(1,0x20);
+    fight_tick(J_B,J_B);
+    assert(f.cd==17);
+    setup(7,0,0);
+    fight_start(1,0x30);
+    f.hp=5;
+    TICK(J_A);
+    assert(e->hp==e->maxhp-3);
+    fight_start(1,0x30);
+    f.wall[0]=(Wall){80,116,2};
+    f.shield=1;
+    TICK(0);
+    assert(!f.heat && !f.shield && f.hp==5);
+    f.inv=f.freeze=0;
+    TICK(0);
+    assert(f.hp==4 && f.heat);
+    ticks(4,J_A);
+    assert(f.crit && e->hp==e->maxhp-12);
+    fight_start(1,0x30);
+    TICK(J_A);
+    assert(e->hp==e->maxhp-6);
+}
+
 static void consistency(void) {
     int enemies = 0, shots = 0, boss = 0;
     assert(f.x>=14 && f.x<=146 && f.y>=38 && f.y<=130);
@@ -169,12 +214,24 @@ static void enemies(void) {
     assert(f.e[0].hp==f.e[0].maxhp-3); /* Strike from behind. */
     setup(9,0,0);
     f.e[0].hp=f.e[0].maxhp/2;
+    for (int i=0;i<4;i++) {
+        f.shot[i].life=48;
+        f.shot[i].x=32;
+        f.shot[i].y=64;
+    }
     TICK(0);
     assert(f.e[0].nova && f.e[0].pose==1 && !f.shot[0].life);
     ticks(22,0);
     assert(!f.shot[0].life);
     TICK(0);
     assert(!f.e[0].nova && f.shot[3].life);
+    assert(f.e[0].cycle==0);
+    int chained=0;
+    for (int i=0;i<90;i++) {
+        TICK(0);
+        if (f.e[0].cycle==1 && f.e[0].pose==1) chained=1;
+    }
+    assert(chained);
     for (unsigned t=1;t<=9;t++) {
         int warned = 0, recovered = 0, damaged = 0;
         setup(t,0,0);
@@ -452,6 +509,7 @@ static uint8_t decide(unsigned style) {
 }
 
 static unsigned stalls;
+static unsigned fixed_oath;
 static unsigned campaign(unsigned seed,unsigned weapon,unsigned hard,unsigned style,unsigned starter,unsigned *frames) {
     memset(&run,0,sizeof run);
     memset(&f,0,sizeof f);
@@ -467,7 +525,9 @@ static unsigned campaign(unsigned seed,unsigned weapon,unsigned hard,unsigned st
         award(0);
     }
     for (run.depth=0;run.depth<15;run.depth++) {
+        if (run.depth==5) run.visited=fixed_oath ? fixed_oath : 1+(seed%3);
         layout();
+        assert(((f.difficulty >> 4)&3)==run.visited);
         build_grid();
         unsigned elapsed=0;
         uint8_t held=0;
@@ -479,7 +539,10 @@ static unsigned campaign(unsigned seed,unsigned weapon,unsigned hard,unsigned st
                 held=k;
             }
             fight_tick(held,pressed);
-            if (!f.alive && wave && f.hp) reinforce();
+            if (!f.alive && wave && f.hp) {
+                reinforce();
+                assert(((f.difficulty >> 4)&3)==run.visited);
+            }
             ++elapsed;
         }
         *frames+=elapsed;
@@ -522,9 +585,26 @@ static void seal_sweep(void) {
     }
 }
 
+/* Isolate oath effects with the same route bot and matched initial seeds. */
+static void oath_sweep(void) {
+    puts("Oath selection. Wins per 256 seeds, hook / needle / claw.");
+    for (unsigned hard=0;hard<2;hard++) for (fixed_oath=1;fixed_oath<=3;fixed_oath++) {
+        printf("%s %-5s",hard?"eclipse":"normal ",fixed_oath==1?"flame":fixed_oath==2?"ghost":"blood");
+        for (unsigned weapon=0;weapon<3;weapon++) {
+            unsigned wins=0,frames=0;
+            for (unsigned seed=1;seed<=256;seed++)
+                wins+=campaign(seed,weapon,hard,1,16,&frames)==15;
+            printf(" %4u",wins);
+        }
+        puts("");
+    }
+    fixed_oath=0;
+}
+
 int main(int argc,char **argv) {
     movement();
     relics();
+    oaths();
     enemies();
     exercise();
     replay();
@@ -545,7 +625,10 @@ int main(int argc,char **argv) {
                 weapon==0?"hook":(weapon==1?"needle":"claw"),wins,rooms/256.,
                 wins ? (double)winframes/(wins*59.73):0.0);
         }
-    if (argc>1 && !strcmp(argv[1],"--seals")) seal_sweep();
+    for (int i=1;i<argc;i++) {
+        if (!strcmp(argv[i],"--seals")) seal_sweep();
+        if (!strcmp(argv[i],"--oaths")) oath_sweep();
+    }
     printf("Bot timeouts (45 s per arena): %u\n",stalls);
     return 0;
 }

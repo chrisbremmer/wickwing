@@ -16,6 +16,9 @@ Fight f;
 #define BOSS(e) ((e)->type >= 7)
 #define HARD (f.difficulty & 2u)
 #define ELITE (f.difficulty & 1u)
+/* Bits 4 and 5 of difficulty hold the oath. Zero preserves old saves. */
+#define OATH (f.difficulty & 0x30u)
+enum { FLAME=0x10, GHOST=0x20, BLOOD=0x30 };
 #define DEC(t) if(t) --(t)
 #define CUE(id) if(!f.sfx) f.sfx = (id)
 enum { PURSUIT, AIM, RUSH, REST };
@@ -77,7 +80,7 @@ static void pulse(uint8_t damage,Foe *exclude) {
     for (e = f.e; e != f.e+3; ++e) {
         if (e != exclude && e->type) {
             /* Choir carries Ash to every secondary target. */
-            if (exclude && HAS(R_ASH)) e->burn = 64;
+            if (exclude && HAS(R_CHOIR) && HAS(R_ASH)) e->burn = 64;
             wound(e,damage);
         }
     }
@@ -100,6 +103,8 @@ static void hurt(uint8_t dmg) {
     else {
         if (HAS(R_GLASS)) ++dmg;
         f.hp = f.hp > dmg ? f.hp - dmg : 0;
+        /* Keep the damage cue. The lit weapon and HUD signal the counter. */
+        if (OATH == BLOOD && f.hp) f.heat = 1;
     }
     if (HAS(R_THORN)) pulse(5,0);
 }
@@ -110,6 +115,7 @@ static void hit(Foe *e) {
     uint8_t damage = f.weapon ? 2 : 3;
     if (HAS(R_FLINT)) ++damage;
     if (HAS(R_GLASS)) damage += 3;
+    if (OATH == BLOOD && f.hp <= (f.maxhp>>1)) damage += 3;
     if (f.heat) {
         f.heat = 0;
         f.crit = 1;
@@ -121,7 +127,11 @@ static void hit(Foe *e) {
             if (HAS(R_RIME)) damage += (e->burn+15u)>>4;
             e->burn = 64;
         }
-        if (HAS(R_CHOIR)) pulse(4,e);
+        /* Merge Flame and Choir into one secondary strike per enemy. */
+        if (OATH == FLAME) {
+            damage += 2;
+            pulse(HAS(R_CHOIR) ? 6 : 2,e);
+        } else if (HAS(R_CHOIR)) pulse(4,e);
         if (HAS(R_RIME)) e->stun = BOSS(e) ? 8 : 32;
         if (HAS(R_FANG) && f.hp && f.drains && f.hp < f.maxhp) {
             ++f.hp;
@@ -129,6 +139,8 @@ static void hit(Foe *e) {
         }
         f.sfx = FX_CRIT;
     } else {
+        /* The lightest weapon starts at two, so the minimum is one. */
+        if (OATH == GHOST) --damage;
         /* Late bosses brace during windup and attack. A lit strike ignores it. */
         if (e->type>=8 && e->pose==1) damage=(damage+1)>>1;
         /* The knight turns its shield away during recovery. */
@@ -225,9 +237,16 @@ static void control(uint8_t held) {
     }
     if (f.bufferb && !f.cd) {
         f.brushed = f.bufferb = f.attack = 0;
-        f.dash = 7;
-        f.cd = HAS(R_GALE) ? 22 : 36;
-        if (f.inv < 14) f.inv = 14;
+        /* A longer crossing has a shorter grace period on landing. */
+        if (OATH == GHOST) {
+            f.dash = 9;
+            f.cd = HAS(R_GALE) ? 17 : 27;
+            if (f.inv < 11) f.inv = 11;
+        } else {
+            f.dash = 7;
+            f.cd = HAS(R_GALE) ? 22 : 36;
+            if (f.inv < 14) f.inv = 14;
+        }
         f.sfx = FX_DASH;
     }
     if (f.dash) {
@@ -438,6 +457,8 @@ static void begin_rush(Foe *e) {
         e->nova = 0;
         cross(e,e->cycle&1u);
         recover(e);
+        /* The Watch's first charge after its nova is always a double. */
+        if (t == 9) e->cycle = 0;
         return;
     }
     if (t == 2 || t == 5) {
@@ -498,6 +519,9 @@ static void think(Foe *e) {
     if (BOSS(e) && !e->phase && e->hp <= (e->maxhp>>1)) {
         e->phase = 1;
         if (e->type >= 8) {
+            /* Clear the old formation before telegraphing a four-shot nova. */
+            uint8_t i;
+            for (i=0;i<4;i++) f.shot[i].life = 0;
             prepare(e);
             e->lift = 0;
             e->nova = 1;
@@ -535,7 +559,7 @@ static void think(Foe *e) {
     }
 }
 
-static const uint8_t health[] = {0,13,10,13,19,17,19,64,148,202};
+static const uint8_t health[] = {0,13,10,13,19,17,19,64,156,214};
 void fight_start(uint16_t seed,uint8_t difficulty) BANKED {
     uint8_t i;
     f.x = 80;
@@ -557,11 +581,11 @@ void fight_start(uint16_t seed,uint8_t difficulty) BANKED {
         e->hp = health[e->type];
         if (!BOSS(e)) {
             /* Later regions account for stronger seal combinations. */
-            if (difficulty & 8u) e->hp <<= 1;
+            if (difficulty & 8u) e->hp = (e->hp << 1) + (e->hp >> 1);
             else if (difficulty & 4u) e->hp += e->hp >> 1;
             if (ELITE) e->hp += e->hp >> 2;
         }
-        if (HARD) e->hp += e->type == 9 ? 48 : (e->hp >> 2) + (e->hp >> 3);
+        if (HARD) e->hp += e->type == 9 ? 36 : (e->hp >> 2) + (e->hp >> 3);
         e->maxhp = e->hp;
         e->nova = e->lift = e->flash = e->phase = e->pose = e->cycle = e->burn = e->stun = 0;
         e->state = PURSUIT;
@@ -575,7 +599,7 @@ void fight_tick(uint8_t held,uint8_t pressed) BANKED {
     Foe *e;
     uint8_t mask = 1;
     f.sfx = 0;
-    if (pressed & J_A) f.buffera = 9;
+    if (pressed & J_A) f.buffera = OATH == GHOST ? 11 : 9;
     if (pressed & J_B) f.bufferb = 6;
     if (f.freeze) {
         --f.freeze;

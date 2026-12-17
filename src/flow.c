@@ -185,7 +185,13 @@ void loop(void) BANKED {
     case PAUSE: pause_menu();break;
     case OPTIONS: options();break;
     case DEAD: if(tap&J_A)start(0);else if(tap&(J_B|J_START))home();break;
-    case STORY: if(tap&(J_A|J_START)){if(run.depth==14)change(END);else advance();}break;
+    case STORY:
+        if(run.depth==4 && tap&15)move_cursor(3);
+        else if(tap&(J_A|J_START)){
+            if(run.depth==4){run.visited=cursor+1;sfx(FX_SECRET);}
+            if(run.depth==14)change(END);else advance();
+        }
+        break;
     case END: if(tap&(J_A|J_B|J_START))title();break;
     case BOOK:
         if(tap&J_B)title();
@@ -196,7 +202,7 @@ void loop(void) BANKED {
         if(tap&J_START && last==PAUSE){state=PLAY;age=0;room();render();}
         else if(tap&J_B)change(last);
         else if(tap&J_SELECT && last==PAUSE)change(QUIT);
-        else if(tap&(J_RIGHT|J_LEFT|J_A))move_cursor(4);
+        else if(tap&(J_RIGHT|J_LEFT|J_A))move_cursor(5);
         break;
     case QUIT:
         if(tap&J_A){run.active=0;save_game();title();}
