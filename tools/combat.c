@@ -129,7 +129,7 @@ static void relics(void) {
     assert(f.heat && e->hp==e->maxhp-2);
     setup(0,0,RELIC(R_MICA)|RELIC(R_SILK));
     TICK(J_A);
-    assert(f.lock<18);
+    assert(f.lock==13);
     ticks(42,J_A);
     assert(f.combo==0 && f.heat);
     setup(7,1,0);
@@ -302,6 +302,7 @@ static void routes(void) {
     static Wall layouts[128][3];
     unsigned count=0,rooms=0;
     run.hp=run.maxhp=8;
+    run.relics=RELIC(R_FANG)|RELIC(R_OIL)|RELIC(R_PEARL);
     for (unsigned seed=1;seed<65536;seed++) {
         run.seed=seed;
         unsigned branches=1;
@@ -330,7 +331,7 @@ static void routes(void) {
                     }
                 }
                 if (wave) {
-                    assert(!boss);
+                    assert(!boss && f.shield && f.heat && f.drains==2);
                     for (int i=0;i<3;i++) f.e[i].type=0;
                     f.alive=0;
                     f.shield=f.heat=0;
@@ -385,7 +386,10 @@ static void loot(void) {
         award(0);
         if (offers[0]==R_HONEY) assert(run.maxhp==10 && run.hp==8);
         if (offers[0]==16) assert(run.hp==8);
-        else assert(run.relics==(mask|RELIC(offers[0])));
+        else {
+            assert(run.relics==(mask|RELIC(offers[0])));
+            assert(profile.seen&RELIC(offers[0]));
+        }
     }
 }
 
@@ -451,7 +455,8 @@ static unsigned stalls;
 static unsigned campaign(unsigned seed,unsigned weapon,unsigned hard,unsigned style,unsigned starter,unsigned *frames) {
     memset(&run,0,sizeof run);
     memset(&f,0,sizeof f);
-    run.seed=run.rng=seed*2-1;
+    /* Spread the sample over both bytes, preserving the cartridge's odd seeds. */
+    run.seed=run.rng=(uint16_t)((seed*40503u<<1)|1u);
     run.hp=run.maxhp=8;
     run.weapon=weapon;
     run.hard=hard;

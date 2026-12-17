@@ -85,7 +85,7 @@ static void pulse(uint8_t damage,Foe *exclude) {
 
 static void hurt(uint8_t dmg) {
     if (f.inv || !f.alive || !f.hp) return;
-    f.inv = 39;
+    f.inv = 45;
     f.shake = 6;
     f.freeze = 3;
     f.sfx = FX_HURT;
@@ -123,7 +123,7 @@ static void hit(Foe *e) {
         }
         if (HAS(R_CHOIR)) pulse(4,e);
         if (HAS(R_RIME)) e->stun = BOSS(e) ? 8 : 32;
-        if (HAS(R_FANG) && f.drains && f.hp < f.maxhp) {
+        if (HAS(R_FANG) && f.hp && f.drains && f.hp < f.maxhp) {
             ++f.hp;
             --f.drains;
         }
@@ -146,7 +146,7 @@ static void hit(Foe *e) {
 }
 
 static uint8_t in_arc(Foe *e) {
-    uint8_t r = f.weapon == 0 ? 26 : 18;
+    uint8_t r = f.weapon == 0 ? 27 : 18;
     uint8_t back = BOSS(e) ? 12 : 6;
     if (BOSS(e)) r += 7;
     if (!NEAR(f.x,e->x,r) || !NEAR(f.y,e->y,r)) return 0;
@@ -170,7 +170,7 @@ static void swing(void) {
     }
     if (f.weapon == 0) {
         f.attack = 6;
-        f.lock = 18;
+        f.lock = 17;
         CUE(FX_HOOK);
     } else if (f.weapon == 1) {
         f.attack = 4;
@@ -227,7 +227,7 @@ static void control(uint8_t held) {
         f.brushed = f.bufferb = f.attack = 0;
         f.dash = 7;
         f.cd = HAS(R_GALE) ? 22 : 36;
-        if (f.inv < 11) f.inv = 11;
+        if (f.inv < 14) f.inv = 14;
         f.sfx = FX_DASH;
     }
     if (f.dash) {
@@ -378,9 +378,9 @@ static void prepare(Foe *e) {
     e->state = AIM;
     e->pose = 1;
     e->timer = tell[e->type];
-    if (HARD) e->timer -= 4;
+    if (HARD) e->timer -= 3;
     if (e->phase) e->timer -= 5;
-    CUE(FX_WARN);
+    if (!f.sfx || (f.sfx>=FX_HOOK && f.sfx<=FX_CLAW)) f.sfx = FX_WARN;
 }
 
 static void recover(Foe *e) {
@@ -556,12 +556,12 @@ void fight_start(uint16_t seed,uint8_t difficulty) BANKED {
         ++f.alive;
         e->hp = health[e->type];
         if (!BOSS(e)) {
-            /* Room pressure rises with the count of collected seals. */
+            /* Later regions account for stronger seal combinations. */
             if (difficulty & 8u) e->hp <<= 1;
             else if (difficulty & 4u) e->hp += e->hp >> 1;
-            if (ELITE) e->hp += e->hp >> 1;
+            if (ELITE) e->hp += e->hp >> 2;
         }
-        if (HARD) e->hp += e->type == 9 ? 48 : e->hp >> 1;
+        if (HARD) e->hp += e->type == 9 ? 48 : (e->hp >> 2) + (e->hp >> 3);
         e->maxhp = e->hp;
         e->nova = e->lift = e->flash = e->phase = e->pose = e->cycle = e->burn = e->stun = 0;
         e->state = PURSUIT;

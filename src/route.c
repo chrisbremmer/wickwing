@@ -36,7 +36,7 @@ static u8 next_seal(u8 fav,u16 used){
 }
 void draw_loot(void) BANKED {
     random_state=run.rng;
-    offers[0]=next_seal(run.route==HUNT || boss || state==VAULT,run.relics);
+    offers[0]=next_seal(run.route==HUNT || run.route==BAZAAR || boss || state==VAULT,run.relics);
     offers[1]=next_seal(0,run.relics | (offers[0]<16?1u<<offers[0]:0));
     offers[2]=16;
     cost=run.route==BAZAAR?4:0;
