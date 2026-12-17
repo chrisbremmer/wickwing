@@ -28,3 +28,9 @@ contracts: tools/combat.c src/fight.c src/route.c
 smoke: $(ROM)
 	"$(PYTHON)" tools/pilot.py --smoke --stress --capture build/screens
 .PHONY: contracts smoke
+verify: $(ROM) contracts
+	"$(PYTHON)" tools/pilot.py --stress --capture build/screens
+	"$(PYTHON)" art/check.py
+footage: verify
+	"$(PYTHON)" tools/footage.py
+.PHONY: verify footage

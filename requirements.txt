@@ -1,0 +1,4 @@
+# For controller tests, screenshots and footage. ROM generation uses stdlib only.
+pyboy==2.7.0
+numpy==2.5.5
+Pillow==12.3.0
