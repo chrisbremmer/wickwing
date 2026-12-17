@@ -35,6 +35,8 @@ def run():
             title.title(p)
             export(render(p,0),'opening')
             export(render(p,1),'vistas')
+            for idx,k in enumerate((69,70,89,90),1):p.map[0][k]=idx
+            export(render(p,0),'blink')
             continue
         stone.arena(p,b)
         for n in range(3):

@@ -21,3 +21,10 @@ $(ROM): build/pictures.h build/type.c $(wildcard src/*.[ch])
 adapter: $(ROM)
 	"$(PYTHON)" tools/adapter.py
 .PHONY: adapter
+contracts: tools/combat.c src/fight.c src/route.c
+	mkdir -p build
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -Isrc $^ -o build/combat
+	build/combat
+smoke: $(ROM)
+	"$(PYTHON)" tools/pilot.py --smoke --stress --capture build/screens
+.PHONY: contracts smoke

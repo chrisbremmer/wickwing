@@ -378,6 +378,94 @@ def defeat(rom, capture):
         retry.close()
 
 
+def fixture(seed, depth, weapon, route, seals, music=1, sound=1):
+    """Synthetic v1 checkpoint for extreme-load tests only, separate from runs."""
+    record = bytearray(40)
+    record[:6] = b'\xa5WK\x01\x01\x00'
+    record[6:8] = seals.to_bytes(2, 'little')
+    record[10:18] = bytes([music, sound, 1, 7, 0, 1, 0, 7])
+    record[18:20] = record[22:24] = seed.to_bytes(2, 'little')
+    record[20:22] = seals.to_bytes(2, 'little')
+    record[26:] = bytes([1, depth, 10, 10, weapon, 20, 1, route, 0, 0, 1, 0, 0, 0])
+    record[38:] = crc_hqx(record[1:38], 0xffff).to_bytes(2, 'little')
+    return record.ljust(8192, b'\x00')
+
+
+def stress(rom, verbose, capture):
+    # Trigger many combat effects simultaneously, fill the boss projectile
+    # pool, and drive the 3-enemy encounters. Supplied saves can exceed the
+    # number of seals normally obtainable at that stage.
+    checks = frames = missed = overfull = scanline = objects = peak = shots = 0
+    kinds = set()
+    for i, depth in enumerate((10, 11, 12, 13, 4, 9, 14)):
+        for weapon in (0, 1, 2):
+            route = GUARDIAN if depth % 5 == 4 else HUNT
+            battery = fixture(6541 + i * 311 + weapon * 31, depth, weapon, route, 0xffff)
+            bot = Pilot(rom, battery, verbose, capture)
+            try:
+                bot.start()
+                assert bot.depth == depth and bot.read('f', 4) == weapon
+                assert bot.word('f', 17) == 0xffff
+                for _ in range(1500):
+                    if bot.state != PLAY or bot.read('cleared'):
+                        break
+                    bot.room_frame()
+                assert bot.fight_frames > 0
+                frames += bot.fight_frames
+                missed += bot.missed
+                overfull += bot.overfull
+                scanline = max(scanline, bot.max_line)
+                objects = max(objects, bot.max_objects)
+                peak = max(peak, bot.read('peak'))
+                shots = max(shots, bot.max_shots)
+                kinds.update(bot.bosses)
+                checks += 1
+            finally:
+                bot.close()
+    print(f'Fixture load, {checks} starts, {frames} measured frames, missed {missed}, '
+          f'objects {objects}, max line {scanline}, overflow frames {overfull}, '
+          f'peak LY {peak}, enemy shots {shots}')
+    assert kinds == {7, 8, 9} and shots == 4
+    assert not missed
+
+
+def compare(rom, web_rom):
+    """A Web build has separate symbols and a different cartridge header.
+    Use only controller inputs, observed frames and the first battery record.
+    """
+    sequence = [(None, 180), ('a', 18), ('a', 18), ('up', 16), ('start', 14),
+                ('start', 14), ('b', 6), ('a', 14)]
+
+    def capture(path):
+        gb = PyBoy(BytesIO(path.read_bytes()), window='null')
+        gb.set_emulation_speed(0)
+        battery = BytesIO()
+        frames = []
+        try:
+            for button, frames_to_wait in sequence:
+                if button:
+                    gb.button(button, delay=5)
+                gb.tick(frames_to_wait, True)
+                frames.append(gb.screen.ndarray.tobytes())
+        finally:
+            gb.stop(ram_file=battery)
+        assert len(set(frames)) >= 5
+        record = battery.getvalue()[:40]
+        assert record[:4] == b'\xa5WK\x01'
+        return frames, record
+
+    print(web_rom, hashlib.sha256(web_rom.read_bytes()).hexdigest())
+    native, left = capture(rom)
+    web, right = capture(web_rom)
+    assert native == web, ('screen differences', [i for i in range(len(web)) if native[i] != web[i]])
+    # DIV can change the random seed across builds. Those bytes and the
+    # checksum need not match. Verify game state and settings separately.
+    assert left[6:18] + left[24:38] == right[6:18] + right[24:38]
+    for record in (left, right):
+        assert int.from_bytes(record[38:], 'little') == crc_hqx(record[1:38], 0xffff)
+    print('PASS native and web ROMs match on 8 PyBoy frames and first save state')
+
+
 def validate_header(rom):
     data = rom.read_bytes()
     assert data[0x134:0x13c] == b'WICKWING'
@@ -395,12 +483,18 @@ if __name__ == '__main__':
     parser.add_argument('--capture', type=Path)
     parser.add_argument('--verbose', action='store_true')
     parser.add_argument('--smoke', action='store_true')
+    parser.add_argument('--stress', action='store_true')
+    parser.add_argument('--compare', type=Path, metavar='WEB_ROM')
     args = parser.parse_args()
     rom = args.rom
     print(rom.name, hashlib.sha256(rom.read_bytes()).hexdigest())
     validate_header(rom)
     records(rom, smoke(rom, args.verbose, args.capture))
     defeat(rom, args.capture)
+    if args.compare:
+        compare(rom, args.compare)
+    if args.stress:
+        stress(rom, args.verbose, args.capture)
     if not args.smoke:
         bot = Pilot(rom, verbose=args.verbose, capture=args.capture)
         try:

@@ -56,6 +56,7 @@ void award(u8 slot) BANKED {
 void layout(void) BANKED {
     region=run.depth/5;
     boss=run.depth%5==4;
+    wave=(!boss && ((region && run.route==HUNT) || run.depth==7 || run.depth==11 || run.depth==13));
     random_state=run.seed^(run.depth*811u+run.route*307u);
     if(!random_state)random_state=1;
     variant=(run.depth+run.seed%3)%3;
@@ -82,4 +83,21 @@ void layout(void) BANKED {
     if(count>=2 && f.e[0].type==f.e[1].type)f.e[1].type=1+(f.e[0].type%(2+region*2));
     f.hp=run.hp;f.maxhp=run.maxhp;f.weapon=run.weapon;f.relics=run.relics;
     fight_start(random_state,(region<<2)+(run.hard<<1)+(run.route==HUNT));
+}
+
+// Reinforcements come from the far side, out of contact range.
+// A wave cannot refill the oil, shield or vampiric charges.
+void reinforce(void) BANKED {
+    u8 hp=f.hp, x=f.x, y=f.y, heat=f.heat, shield=f.shield, combo=f.combo;
+    u8 drains=f.drains, cd=f.cd, inv=f.inv;
+    wave=0;
+    for(u8 i=0;i<2;i++){
+        Foe *e=f.e+i;
+        e->x=i?128:32;
+        e->y=y<85?128:44;
+        e->type=1+roll()%(region==1?4:6);
+    }
+    fight_start(random_state,f.difficulty);
+    f.x=x;f.y=y;f.hp=hp;f.combo=combo;f.heat=heat;
+    f.shield=shield;f.drains=drains;f.cd=cd;f.inv=inv;
 }

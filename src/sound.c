@@ -228,7 +228,7 @@ static const Effect effects[FX_COUNT] = {
 };
 
 static u8 ready, current, audible, measure, column, clock_left, bass_gate;
-static u8 effect, fx_pos, fx_clock;
+static u8 effect, fx_pos, fx_clock, second_pass, urgent;
 
 static void setup_apu(void) {
     NR52_REG = 0x80;
@@ -253,6 +253,7 @@ void music(u8 song) BANKED {
     if (song < SONG_COUNT && song == current && song < SONG_DEATH) return;
     hush();
     current = song;
+    second_pass = urgent = 0;
     clock_left = column = measure = 0;
 }
 
@@ -281,6 +282,13 @@ static void next_fx_note(void) {
 }
 
 void sfx(u8 id) BANKED {
+    // The guardian roars on phase change. Jump to the high refrain and
+    // accelerate, even when effects are turned off independently.
+    if (id == FX_BOSS && current == SONG_BOSS && !urgent) {
+        urgent = 1;
+        measure = 12;
+        column = clock_left = 0;
+    }
     if (!profile.sound || !id || id >= FX_COUNT) return;
     if (!ready) setup_apu();
     const Effect *e = &effects[id];
@@ -316,16 +324,20 @@ void sound_tick(void) BANKED {
             hush();
             return;
         }
+        second_pass ^= 1;
         measure = 0;
     }
     audible = 1;
     const Measure *m = &song->bars[measure];
     const Rhythm *r = &rhythms[m->pattern];
     u8 beat = (column & 1) ? song->tick - song->swing : song->tick + song->swing;
+    if (urgent) --beat;
     u8 n = m->melody[column];
     if (n) {
         u16 p = periods[n];
-        NR21_REG = song->duty;
+        // At the repeat a narrower reed takes the melody, over a
+        // wider counterline with raised inner voices.
+        NR21_REG = second_pass ? 0x00 : song->duty;
         NR22_REG = n > E5 ? 0x54 : song->env;
         NR23_REG = (u8)p;
         NR24_REG = 0x80 | (p >> 8);
@@ -341,7 +353,11 @@ void sound_tick(void) BANKED {
     }
     if (!effect) {
         n = r->harp[column];
-        if (n >= '1') pluck(m->root + intervals[m->chord][n - '1'],0x40,0x32);
+        if (n >= '1') {
+            u8 harp = m->root + intervals[m->chord][n - '1'];
+            if (second_pass && n <= '2') harp += 12;
+            pluck(harp, second_pass ? 0x80 : 0x40, 0x32);
+        }
         n = r->skin[column];
         if (n >= '1') noise(percussion[n-'1'][0],percussion[n-'1'][1]);
     }

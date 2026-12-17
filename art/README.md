@@ -17,3 +17,11 @@ The cartridge uses signed background indexing. Tiles 0 through 159 in VRAM bank 
 The actor dictionary lives in ROM bank 6. Tiles are stored in 8 × 16 columns. Index the top row of a wide actor from left to right, then start the next row. The hero takes tile pairs starting at 0, 4, 8 and 12. Normal and wind-up frames begin at 16 with eight tiles per species. Hook arcs begin at 64 and 68. Shots, sparks and a star begin at 72. Tired poses begin at 80 with four tiles per species. Talons begin at 104 and 108, then a vertical needle starts at 112. In VRAM bank one, each guardian uses two sets of sixteen tiles. Keep all object indices below 128 in each bank.
 
 Banks 7 through 10 each contain one Picture, in order Jade, Kiln, Glass and the title. Read a picture pointer in bank 6 before switching. Keep the structure fields and the encoder in sync. Do not assign scenery palettes 6 or 7. The HUD and font own them.
+
+## Interludes
+
+Map 1 of the title illustration carries the three panoramic strips in columns 2 through 17. The Roost occupies rows 0 through 2, the snuffed lantern rows 3 through 5, and first light rows 6 through 8. Render the unlocked Roost towers with palettes 2, 1 and 5 for Jade, Kiln and Glass. Mask a locked tower attribute with 8 to leave its tile bank intact while changing its palette to 0. The three weapon emblems occupy columns 0 through 5 of rows 9 and 10. Preserve both the map and attribute planes when moving any of these strips to the menu.
+
+## Ambient animation
+
+The first title map reserves four replacement tiles for the blink. Write the four entries of `EYES_SHUT` or `EYES_OPEN` at column 9, row 3 as a 2 × 2 patch. Every nave reserves six patterns for three torch poses. Cycle `FLAME_A`, `FLAME_B`, `FLAME_C`, `FLAME_B` at columns 1, 7, 12 and 18, row 2, as 1 × 2 patches. The generator checks the bank bit and palette of every affected cell. The bitmap swaps leave the attributes untouched.

@@ -47,11 +47,11 @@ void room(void) BANKED {
     life();
     put(10,0,246,GOLD);
     number(11,0,run.cash,2,GOLD);
-    if(boss) word(14,0,"WARD",GOLD);
+    if(boss) {memset(bg+9,0,10);word(9,0,names[region],GOLD);}
     else word(14,0,region==0?"JADE":region==1?"KILN":"GLASS",INK);
     number(19,0,run.depth%5+1,1,GOLD);
     dash();
-    if(boss){word(0,1,names[region],GOLD);bossbar();}
+    if(boss){bossbar();}
     else if(!run.depth)word(8,1,"A HIT B DASH",INK);
     else word(9,1,run.weapon==1?"NEEDLE":run.weapon==2?"TALONS":"WICK HOOK",INK);
     if(cleared) labels();
@@ -70,7 +70,7 @@ static void monster(Foe *e){
     u8 p=e->dx<0?32:0;
     if(e->type<7){
         p|=e->flash?7:e->stun?3:e->burn?1:e->type;
-        pair(e->x,y-((e->pose==0 && (f.clock&16))?1:0),16+(t<<3)+(e->pose==1?4:0),p);
+        pair(e->x,y-((e->pose==0 && (f.clock&16))?1:0),e->pose==2?80+(t<<2):16+(t<<3)+(e->pose==1?4:0),p);
     }else{
         t=(t-6)<<5;
         if(e->pose==1)t+=16;
@@ -94,12 +94,14 @@ void render(void) BANKED {
         if(s->life) emit(s->x+4,s->y+8,72,1);
     }
     for(u8 i=0;i<3;i++) if(f.e[i].type) monster(&f.e[i]);
-    if(f.needle.life)emit(f.needle.x+4,f.needle.y+8,74,0);
-    if(f.attack && f.weapon!=1){
+    // The two rows of a guardian never intersect the same scanline.
+    u8 cap=boss&&f.alive?14:10;
+    if(f.needle.life && count<cap)emit(f.needle.x+4,f.needle.y+8,f.needle.dx?74:112,0);
+    if(f.attack && f.weapon!=1 && count+2<=cap){
         u8 x=f.x+f.dx*13,y=f.y+f.dy*13;
-        pair(x,y,f.dx?64:68,(f.dx<0?32:0)|(f.dy<0?64:0)|(f.crit?7:0));
-    }else if(f.heat) emit(f.x+4,f.y-3,78,7);
-    if(f.dash)emit(f.x+4-f.dx*12,f.y+8-f.dy*12,76,0);
+        pair(x,y,(f.weapon==2?104:64)+(f.dx?0:4),(f.dx<0?32:0)|(f.dy<0?64:0)|(f.crit?7:0));
+    }else if(f.heat && count<cap) emit(f.x+4,f.y-3,78,7);
+    if(f.dash && count<cap)emit(f.x+4-f.dx*12,f.y+8-f.dy*12,76,0);
     for(u8 i=count;i<oldcount;i++)hide_sprite(i);
     oldcount=count;
     SCX_REG=f.shake?(tick&1?1:255):0;
@@ -107,7 +109,8 @@ void render(void) BANKED {
     if(!cleared){
         if(boss){
             if(b_hp!=f.e[0].hp){bossbar();set_bkg_tiles(10,1,10,1,bg+30);}
-        }else if(cd!=((f.cd+7)>>3)||light!=f.heat){
+        }
+        if(cd!=((f.cd+7)>>3)||light!=f.heat){
             dash();set_bkg_tiles(0,1,7,1,bg+20);
         }
     }

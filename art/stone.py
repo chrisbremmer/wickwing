@@ -184,6 +184,43 @@ xooowwox
 ...xx...
 ........
 """
+# The socket stays in place as the flame gutters and flares.
+flame_b="""
+........
+......o.
+...o.oo.
+..owow..
+..owwwo.
+.oowwow.
+.owwwo..
+..xwwx..
+xooowwox
+.xoooox.
+..xwox..
+..xwwx..
+...oo...
+...oo...
+...xx...
+........
+"""
+flame_c="""
+..o.....
+..oo....
+..owo...
+.o.owo..
+.owowoo.
+.owwwwoo
+..owwwo.
+..xwwx..
+xooowwox
+.xoooox.
+..xwox..
+..xwwx..
+...oo...
+...oo...
+...xx...
+........
+"""
 tile="""
 wooooooo
 oooooooo
@@ -254,7 +291,7 @@ def arena(pic, biome):
     reserve=pic.reserve
     obstacles=[pillar,friezes.obelisk,friezes.crystal]
     hazards=[thorn,friezes.coals,friezes.shards]
-    for art in [obstacles[biome],hazards[biome],gate,crack]:
+    for art in [obstacles[biome],hazards[biome],gate,crack,flame,flame_b,flame_c]:
         reserve(art)
     for n in range(3):
         pic.n=n
@@ -271,7 +308,6 @@ def arena(pic, biome):
         for x in range(1,19): p(x,16,tile,0)
         pavement.floor(pic,biome,n)
         for x in (0,3,6,13,16,19): p(x,2,column,2)
-        for x in (1,7,12,18):p(x,2,flame,4)
         for x in (4,14):p(x,2,closed,5)
         for y in range(4,17):
             p(0,y,border,1)
@@ -280,3 +316,4 @@ def arena(pic, biome):
             p(0,y,column,2)
             p(19,y,column,2)
         friezes.decorate(pic,biome,n)
+        for x in (1,7,12,18):p(x,2,flame,4)

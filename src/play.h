@@ -7,6 +7,8 @@ enum {TITLE,HOME,PLAY,LOOT,PAUSE,OPTIONS,DEAD,STORY,END,BOOK,GUIDE,QUIT,VAULT};
 enum {RELIQUARY,HUNT,BAZAAR,SPRING,GUARDIAN,CRYPT};
 extern u8 state, cursor, region, variant, cleared, left, right, crack, boss, hold, tap, age, door, offers[3], cost, last, page, flash;
 extern u16 tick, steps;
+extern u8 wave;
+void reinforce(void) BANKED;
 extern u8 bg[360],attr[360];
 
 void scene(u8 region_id,u8 variant_id);

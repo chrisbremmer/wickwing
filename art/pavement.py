@@ -332,7 +332,7 @@ def floor(pic,b,n):
             for y in (7,10,13): p(x,y,star,1)
     if n==2:
         for x in (4,5,14,15):
-            for y in (6,11): 
+            for y in (6,11):
                 for j in range(4): p(x,y+j,shard,0,x in [5,14])
         for x in (4,5,14,15):p(x,10,star,0)
     if n==0:

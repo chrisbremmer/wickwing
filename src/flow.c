@@ -40,6 +40,7 @@ static void play(void){
         save_game();
         music(SONG_DEATH);change(DEAD);
     }else if(!f.alive){
+        if(wave){reinforce();sfx(FX_WARN);return;}
         if(!cleared){
             cleared=1;age=0;
             run.hp=f.hp;

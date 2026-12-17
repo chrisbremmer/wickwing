@@ -4,6 +4,7 @@
 
 u8 state, cursor, region, variant, cleared, left, right, crack, boss, hold, tap, age, door, offers[3], cost, last, page, flash;
 u16 tick, steps;
+u8 wave;
 u8 bg[360],attr[360];
 static u8 loaded;
 extern const u8 letters[];

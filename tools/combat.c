@@ -160,6 +160,21 @@ static void consistency(void) {
 }
 
 static void enemies(void) {
+    setup(4,0,0);
+    TICK(J_A);
+    assert(f.e[0].hp==f.e[0].maxhp-1); /* Shield faces down. */
+    setup(4,0,0);
+    f.y=76;
+    TICK(J_DOWN|J_A);
+    assert(f.e[0].hp==f.e[0].maxhp-3); /* Strike from behind. */
+    setup(9,0,0);
+    f.e[0].hp=f.e[0].maxhp/2;
+    TICK(0);
+    assert(f.e[0].nova && f.e[0].pose==1 && !f.shot[0].life);
+    ticks(22,0);
+    assert(!f.shot[0].life);
+    TICK(0);
+    assert(!f.e[0].nova && f.shot[3].life);
     for (unsigned t=1;t<=9;t++) {
         int warned = 0, recovered = 0, damaged = 0;
         setup(t,0,0);
@@ -193,6 +208,28 @@ static void enemies(void) {
     f.y = f.shot[0].y;
     fight_tick(J_DOWN|J_B,J_B);
     assert(f.heat && f.hp==8 && !f.shot[0].life);
+}
+
+static void replay(void) {
+    Fight trace[192];
+    for (int pass=0;pass<2;pass++) {
+        random_state=0x6f29u;
+        memset(&run,0,sizeof run);
+        memset(&f,0,sizeof f);
+        run.seed=0x6195;
+        run.hp=run.maxhp=10;
+        run.weapon=1;
+        run.depth=11;
+        run.route=HUNT;
+        run.relics=RELIC(R_FLINT)|RELIC(R_SPUR)|RELIC(R_RIME);
+        layout();
+        for (int frame=0;frame<192;frame++) {
+            uint8_t input=roll()&63u;
+            fight_tick(input,input&(J_A|J_B));
+            if (!pass) trace[frame]=f;
+            else assert(!memcmp(&trace[frame],&f,sizeof f));
+        }
+    }
 }
 
 static void exercise(void) {
@@ -265,7 +302,7 @@ static void routes(void) {
     static Wall layouts[128][3];
     unsigned count=0,rooms=0;
     run.hp=run.maxhp=8;
-    for (unsigned seed=1;seed<65536;seed+=2) {
+    for (unsigned seed=1;seed<65536;seed++) {
         run.seed=seed;
         unsigned branches=1;
         int cracks=0;
@@ -292,6 +329,25 @@ static void routes(void) {
                         assert(abs(other->x-e->x)>=16 || abs(other->y-e->y)>=16);
                     }
                 }
+                if (wave) {
+                    assert(!boss);
+                    for (int i=0;i<3;i++) f.e[i].type=0;
+                    f.alive=0;
+                    f.shield=f.heat=0;
+                    f.drains=1;
+                    f.cd=12;
+                    f.inv=6;
+                    f.y=(seed&1)?84:85;
+                    reinforce();
+                    assert(!wave && f.alive==2 && f.drains==1 && !f.heat && !f.shield);
+                    assert(f.cd==12 && f.inv==6);
+                    for (int i=0;i<2;i++) {
+                        Foe *e=&f.e[i];
+                        assert(e->type && e->type<=6 && free_at(e->x,e->y));
+                        assert(abs(e->y-f.y)>=40);
+                    }
+                    f.y=116;
+                }
                 unsigned existing=0;
                 while (existing<count && memcmp(f.wall,layouts[existing],sizeof f.wall))
                     ++existing;
@@ -308,7 +364,7 @@ static void routes(void) {
         }
         assert(cracks==3 && branches);
     }
-    printf("%u route states, %u wall records across every odd start seed.\n",rooms,count);
+    printf("%u route states, %u wall records across every nonzero 16-bit start seed.\n",rooms,count);
 }
 
 static void loot(void) {
@@ -392,7 +448,7 @@ static uint8_t decide(unsigned style) {
 }
 
 static unsigned stalls;
-static unsigned campaign(unsigned seed,unsigned weapon,unsigned hard,unsigned style,unsigned *frames) {
+static unsigned campaign(unsigned seed,unsigned weapon,unsigned hard,unsigned style,unsigned starter,unsigned *frames) {
     memset(&run,0,sizeof run);
     memset(&f,0,sizeof f);
     run.seed=run.rng=seed*2-1;
@@ -401,12 +457,16 @@ static unsigned campaign(unsigned seed,unsigned weapon,unsigned hard,unsigned st
     run.hard=hard;
     random_state=seed;
     state=PLAY;
+    if (starter<16) {
+        offers[0]=starter;
+        award(0);
+    }
     for (run.depth=0;run.depth<15;run.depth++) {
         layout();
         build_grid();
         unsigned elapsed=0;
         uint8_t held=0;
-        while (f.alive && f.hp && elapsed<1800) {
+        while (f.alive && f.hp && elapsed<2700) {
             uint8_t pressed=0;
             if (!(elapsed%8)) {
                 uint8_t k=decide(style);
@@ -414,6 +474,7 @@ static unsigned campaign(unsigned seed,unsigned weapon,unsigned hard,unsigned st
                 held=k;
             }
             fight_tick(held,pressed);
+            if (!f.alive && wave && f.hp) reinforce();
             ++elapsed;
         }
         *frames+=elapsed;
@@ -436,11 +497,32 @@ static unsigned campaign(unsigned seed,unsigned weapon,unsigned hard,unsigned st
     return 15;
 }
 
-int main(void) {
+/* Counterfactual comparison. Grant a single extra seal before the first
+   chamber. This can change subsequent offers, so it measures a head start
+   rather than attributing every in-game win to an individual item. */
+static void seal_sweep(void) {
+    const char *names[]={"Flint","Honey","Gale","Ash","Choir","Pearl","Spur","Oil",
+                         "Fang","Glass","Rime","Mica","Silk","Thorn","Sun","Crown"};
+    puts("Bonus starting seal vs normal dash policy. Wins per 256 seeds.");
+    puts("seal   hook needle claw");
+    for (unsigned starter=0;starter<16;starter++) {
+        printf("%-6s",names[starter]);
+        for (unsigned weapon=0;weapon<3;weapon++) {
+            unsigned wins=0, frames=0;
+            for (unsigned s=1;s<=256;s++)
+                wins+=campaign(s,weapon,0,1,starter,&frames)==15;
+            printf(" %4u",wins);
+        }
+        puts("");
+    }
+}
+
+int main(int argc,char **argv) {
     movement();
     relics();
     enemies();
     exercise();
+    replay();
     routes();
     loot();
     puts("Contracts passed. Room and loot simulation, 8-tick bot, 256 seeds per cell.");
@@ -450,7 +532,7 @@ int main(void) {
             unsigned rooms=0,wins=0,winframes=0;
             for (unsigned s=1;s<=256;s++) {
                 unsigned frames=0;
-                unsigned r=campaign(s,weapon,hard,style,&frames);
+                unsigned r=campaign(s,weapon,hard,style,16,&frames);
                 rooms+=r;
                 if (r==15) { wins++; winframes+=frames; }
             }
@@ -458,6 +540,7 @@ int main(void) {
                 weapon==0?"hook":(weapon==1?"needle":"claw"),wins,rooms/256.,
                 wins ? (double)winframes/(wins*59.73):0.0);
         }
-    printf("Bot timeouts (30 s per arena): %u\n",stalls);
+    if (argc>1 && !strcmp(argv[1],"--seals")) seal_sweep();
+    printf("Bot timeouts (45 s per arena): %u\n",stalls);
     return 0;
 }

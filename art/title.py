@@ -325,6 +325,14 @@ def title(pic):
         mirror(x,108,'x' if x<28 else 'o',4)
     for y,row in enumerate(['...w...','..owo..','.owwwo.','owwwwwo','.owwwo.','..owo..','...w...']):
         for x,c in enumerate(row): px(76+x,105+y,c,5)
+    # Author closed eyelids as a four-tile replacement, with fixed bank zero.
+    shut=[row[72:88] for row in bitmap[24:40]]
+    for j in range(7,11):
+        for i in (4,5,10,11):
+            shut[j][i]='.'
+    for i in (3,4,5,10,11,12):
+        shut[9][i]='w'
+    pic.reserve('\n'.join(''.join(row) for row in shut))
     for y,row in enumerate(attrs):
         for x,p in enumerate(row):
             s='\n'.join(''.join(r[x*8:x*8+8]) for r in bitmap[y*8:y*8+8])

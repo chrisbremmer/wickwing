@@ -102,7 +102,6 @@ extern const Picture * const pics[4];
 def generate():
     dest=Path("build")
     dest.mkdir(exist_ok=True)
-    (dest/'pictures.h').write_text(header)
     slash=cel(actors.swing)
     snd='\n'.join(''.join(r) for r in zip(*slash))
     claws='\n'.join(''.join(r) for r in zip(*cel(actors.talons)))
@@ -137,6 +136,22 @@ const Picture pic{i}={{
 }};
 """)
         print(f"Picture {i}: {len(pic.tiles)}/416")
+        if i<3:
+            for v in range(3):
+                for x in (1,7,12,18):
+                    for y in (2,3):
+                        idx=y*20+x
+                        assert pic.map[v][idx]==17+(y-2) and pic.attr[v][idx]==4
+    eyes=(69,70,89,90)
+    assert all(pic.attr[0][k]==3 for k in eyes), "eye tiles must stay in bank zero"
+    frames={
+        'EYES_OPEN':[pic.map[0][k] for k in eyes], 'EYES_SHUT':[1,2,3,4],
+        'FLAME_A':[17,18], 'FLAME_B':[19,20], 'FLAME_C':[21,22]
+    }
+    # Emit the Make target only after all assets validate.
+    (dest/'pictures.h').write_text(header+''.join(
+        '#define '+name+' {'+','.join(map(str,tiles))+'}\n'
+        for name,tiles in frames.items()))
 
 
 if __name__=='__main__':
