@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "wickwing",
+  "title": "Wickwing",
+  "platform": "gbc",
+  "status": "released",
+  "version": "1.0.0",
+  "genre": [
+    "Action RPG"
+  ],
+  "tags": [
+    "Adventure"
+  ],
+  "description": "A moth, a stolen sunrise and a hook that catches fire. Climb fifteen chambers as Pip, the last lamplighter, and win back three colors for the Roost.",
+  "instructions": "Press A twice to begin. Hold A near the beetle. Dash through its windup and release the pad to turn back. A star means your next hit is critical.",
+  "controls": [
+    "D-pad   Move, aim and choose rewards",
+    "A   Attack, confirm or open the guide from pause",
+    "B   Dash, back or redraw an offer",
+    "Start   Pause, inspect or resume",
+    "Select   Audio settings or replay at the Roost"
+  ],
+  "repository": "https://github.com/chrisbremmer/wickwing",
+  "supportedHardware": [
+    "Game Boy Color",
+    "ModRetro Chromatic"
+  ],
+  "screenshots": [
+    "docs/screens.png"
+  ],
+  "documents": [
+    "README.md",
+    "docs/verification.md",
+    "ROADMAP.md"
+  ],
+  "builds": [
+    {
+      "rom": "dist/wickwing.gbc",
+      "version": "1.0.0",
+      "channel": "stable",
+      "commit": "1ee4b122363c674d9f8955b3adcc97189d2f6ad4",
+      "sha256": "90dae7f272cc011455a00df7d2c6c5f31243c458e62e4e2a2b06014f633f91e5",
+      "tests": "Emulator release gate passed. See verification.md."
+    }
+  ],
+  "changelog": "CHANGELOG.md",
+  "cover": "cabinet/cover.jpg"
+}
