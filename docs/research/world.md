@@ -1,0 +1,32 @@
+# Combat, rewards and dungeon research
+
+These are untested proposals. All timing, chamber counts and probabilities below are targets to measure and tune.
+
+## Bellwound
+
+The last bellfounder walks the fossil of a sky whale to steal back the sound of a village taken by the tide. Hoarfrost ribs become gilt pipeworks, then the blood-red inner ear. Bring home a voice after every guardian. A baker who can finally swear again makes for a more personal victory than a meter of town experience. A final choice between a village of speaking ghosts and waking the last whale gives a second run a concrete destination.
+
+* Eight-way move, A to strike or hold for repeat, B to slip. Passing through a foe brands it with a bright crack. Strike a marked foe to ring it like a bell. Only a brief opportunity, with a one-note cue and visible pose before it expires. Cleaver sweeps close, fork pierces, sling launches. First arena lets a solitary lunger charge over a marked pathway, teaching the move.
+* One weapon plus stackable bells. Flint lights marked targets, Choir passes the mark, Hollow Heart drains a marked kill, Split Lip fires again on a ring. A rare Black Chime inverts mark consumption into a small explosion, imposing a health cap. Pick one of two upgrades after each encounter, no inventory juggling. Give both choices a mechanical use without needing another item. Unlocked starting weapons encourage new approaches.
+* Three reaches of three to five fights plus a guardian each. Paired doors use a single consistent icon vocabulary for tollhouses, hunts, quiet shrines and caches. Dashing into an irregular seam can expose an otherwise inaccessible chamber. A safe exit after each reach keeps a lost session from being costly. A first boss stamps through the rib cage, then alternates stamps and radial volleys below half health.
+* Expected 8–14 minutes per run. Strong moment-to-moment play, striking palette changes, cheap collision, frequent power spikes, straightforward to scope and finish. Risk of dashing on cooldown, excessive snowballing and unearned contact damage. Use a meaningful cooldown, only reward actual crossings and telegraph attacks with committed directions. Keep multiple targets carrying a single mark each, no spatial search beyond the active enemy pool.
+
+## Kitewake
+
+The sky has torn. A wind courier stitches the paths between islands with an enormous cutting kite. A casts and recalls, B swaps positions with the kite, steering the thread between two moving anchors. Fight across rooftops keeping enemies on the wrong side of a single string. Bosses include a giant stitched bird that repeatedly dives, forcing a precisely timed swap.
+
+* Choose the next island from a changing wind network. A storm consumes one unchosen connection each visit. Gardeners grow new tails at home based on the pilots rescued during a flight. The final rescue is your mother, who has been holding the sky together with her own kite.
+* Hull, string, tail. Sharpen the thread, let it set thorns, leave sparks on swaps, or mount a second anchor. Trade travel range for return speed. A restorative sail consumes an available route.
+* Expected 12–20 minutes. High spatial mastery and distinct visual language. Build diversity and map discovery strong, first 30 seconds uncertain. Thin lines across varied terrain are hard to see at scale, line rasterization and segment tests cost CPU, and swapping can strand the player. A rigid cardinal-only throw with fixed pylons eases implementation but threatens the core fantasy. Lower completion confidence than Bellwound.
+
+## Design evidence and application
+
+[Cartwright on 2D animation and impact](https://media.gdcvault.com/GDC2014/Presentations/Cartwright_Muriel_Animation_Bootcamp_Fluid.pdf#page=23) and [Unger on combat silhouettes](https://media.gdcvault.com/gdc2013/slides/824727Unger_Simon_FromStageTo.pdf#page=73) suggest separating preparation, contact and recovery even with very few frames. Budget a one or two tick freeze for meaningful hits, never one freeze per projectile per foe. Sample input through hitstop. Use 0.35–0.55 s initial windups and a recognizably altered silhouette. Give each creature both a punish opportunity and a way to avoid its attack without a dash.
+
+[Shaker et al., Constructive generation methods](https://www.pcgbook.com/chapter03.pdf) separate topology from the geometry and contents of rooms. Build a guaranteed spine with optional branches, choose hand-vetted templates, then distribute threats to spawn sockets. Enforce connectivity between spawns, treasure and doorways using flood fill over the player's clearance. Independent seed streams keep corridor contents stable when tactics change. Ensure a safe entry lane, usable exit and no unavoidable spawn hits on every variation. Rotate templates across adjacent rooms and exclude obstructed boss patterns.
+
+[Supergiant's discussion of its dialogue process](https://gdcvault.com/play/1026975/) and [Korb's production notes](https://media.gdcvault.com/GDC%2B2021/33103_Korb.pdf#page=4) support making death a narrative opportunity. Here that could mean a single new line in town from the last rescued villager, dismissible immediately. Distinguish competence from account progression by granting new starting equipment with different mechanics. Persist discovered secrets, victories and highest difficulty. Show a comprehensible next unlock and offer a one-button retry.
+
+[Mega Crit on balance](https://www.gdcvault.com/play/1025731) motivates comparing measured outcomes with actual player responses. Use native builds of the same battle logic for high-volume stochastic trials. Compare identical seeds across weapon choices, aggressive and cautious policies and realistic reaction delays. Record damage taken, room durations, losses by biome, passed upgrades and worst-case projectile saturation. Check distribution tails, especially multi-hit chaining at high attack speed. A bot cannot establish whether an upgrade was exciting or a death felt fair. Reserve those judgments for real play.
+
+A useful loot grammar divides effects into trigger, payload and conversion. Trigger only on primary hits unless explicitly designing a finite chain. A single byte per target can store a mark or status timer. Look for overpowered pairings deliberately, but gate them by opportunity cost and prevent loops via a source flag. Offer a complementary choice often enough that players see the intended build early. Avoid pools where a prior mandatory rare pick determines whether the new choice does anything.
