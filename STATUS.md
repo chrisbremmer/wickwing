@@ -1,3 +1,7 @@
-# M7 · Release candidate
+# Wickwing 1.0.0
 
-Double buffering removed the LCD-off flicker. Moving the shake register to vertical blank removed split HUD rows. Native 90dae7f2 passed 3 victories and 21 stress starts. Under a saturated scanline, the return needle can be omitted visually while damage still resolves. The release gate requires a clean build, the web cartridge comparison and publication. No device testing.
+The complete campaign, artwork, sound, controls and tests are present. The native release is dist/wickwing.gbc. Run make verify in a clean checkout for fresh symbols, controller checks and screenshots. The [release record](docs/verification.md) and [balance results](docs/balance.md) give reproduction instructions and remaining limitations.
+
+No outstanding critical software blocker is known. Preserve the two-slot v1 journal and make a backup of any personal save before experimental builds. The Needle can briefly lose its sprite during a fully occupied row. It continues to collide.
+
+Physical Chromatic testing has not happened. Do not flash without an explicit request. When physical testing is authorized, check boot, color and contrast, sustained input, dense volleys, speaker balance, pause, reboot and checkpoint recovery. Revisit weapon balance using human results. Keep the web preview separate from the native release.
